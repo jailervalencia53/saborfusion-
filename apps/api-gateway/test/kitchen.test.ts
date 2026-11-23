@@ -1,0 +1,17 @@
+import 'reflect-metadata';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { createServer,type Server } from 'node:http';
+import { before,after,it } from 'node:test';
+import type { INestApplication } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+import { configureApp } from '../src/configure-app';
+import { KitchenHttpService,KitchenProxyController } from '../src/kitchen/kitchen.controller';
+let app:INestApplication;let upstream:Server;let server:Server;let path='';let auth:string|undefined;let status=200;let body='';
+before(async()=>{upstream=createServer(async(req,res)=>{path=req.url!;auth=req.headers.authorization;body='';for await(const chunk of req)body+=String(chunk);res.statusCode=status;res.setHeader('Content-Type','application/json');res.end(JSON.stringify(status===200?{data:[]}:{message:'denied'}));});await new Promise<void>(resolve=>upstream.listen(0,'127.0.0.1',resolve));const address=upstream.address();assert.ok(address&&typeof address!=='string');const module=await Test.createTestingModule({controllers:[KitchenProxyController],providers:[KitchenHttpService,{provide:ConfigService,useValue:new ConfigService({KITCHEN_SERVICE_URL:`http://127.0.0.1:${address.port}`,CORS_ORIGINS:''})}]}).compile();app=module.createNestApplication();configureApp(app);await app.init();server=app.getHttpServer() as Server;});
+after(async()=>{await app.close();upstream.closeAllConnections();await new Promise<void>(resolve=>upstream.close(()=>resolve()));});
+it('permite emitir acceso pero nunca inyecta credenciales de servidor',async()=>{await request(server).post('/api/kitchen/auth/session').send({key:'fixture'}).expect(201);assert.equal(path,'/kitchen/auth/session');assert.equal(auth,undefined);assert.deepEqual(JSON.parse(body),{key:'fixture'});});
+it('protege sincronización y comandos, reenvía Bearer y expectedVersion',async()=>{await request(server).get('/api/kitchen/tickets').expect(401);const id=randomUUID();await request(server).post('/api/kitchen/tickets/'+id+'/start').expect(401);await request(server).post('/api/kitchen/tickets/'+id+'/start').set('Authorization','Bearer staff').send({expectedVersion:2}).expect(200);assert.equal(auth,'Bearer staff');assert.equal(path,`/kitchen/tickets/${id}/start`);assert.deepEqual(JSON.parse(body),{expectedVersion:2});await request(server).post('/api/kitchen/tickets/wrong/ready').set('Authorization','Bearer staff').send({expectedVersion:0}).expect(400);});
+it('conserva rechazos del servicio propietario y no expone el contrato interno',async()=>{status=409;await request(server).post('/api/kitchen/tickets/'+randomUUID()+'/ready').set('Authorization','Bearer staff').send({expectedVersion:0}).expect(409);status=401;await request(server).get('/api/kitchen/tickets').set('Authorization','Bearer wrong').expect(401);await request(server).get('/api/internal/kitchen/orders').expect(404);});

@@ -1,0 +1,48 @@
+# Variables locales y secretos (solo las plantillas son versionables)
+.env
+.env.*
+**/.env
+**/.env.*
+!.env.example
+!**/.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+.npmrc
+secrets/
+**/secrets/
+.aws/
+.docker/
+
+# Dependencias, compilación y pruebas
+node_modules/
+dist/
+dist-test/
+services/menu-service/src/generated/
+services/table-service/src/generated/
+services/order-service/src/generated/
+qr-exports/
+build/
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo
+*.log
+.cache/
+.turbo/
+
+# Datos locales y respaldos
+data/
+backups/
+*.dump
+*.sql.gz
+
+# Archivos del equipo
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.local
+
+services/kitchen-service/src/generated/

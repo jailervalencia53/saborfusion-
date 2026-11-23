@@ -1,0 +1,55 @@
+{
+  "name": "saborfusion-restaurant",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Infraestructura de desarrollo de Saborfusión Restaurant",
+  "workspaces": [
+    "apps/*",
+    "services/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22.12",
+    "npm": ">=10"
+  },
+  "scripts": {
+    "dev:web": "npm run dev --workspace @saborfusion/web-client",
+    "build:web": "npm run build --workspace @saborfusion/web-client",
+    "test:web": "npm run test --workspace @saborfusion/web-client",
+    "test:web:browser": "npm run test:browser --workspace @saborfusion/web-client --",
+    "build": "npm run build --workspaces --if-present",
+    "dev:menu": "npm run start:dev --workspace @saborfusion/menu-service",
+    "dev:table": "npm run start:dev --workspace @saborfusion/table-service",
+    "order:provision": "node infrastructure/order-db.cjs provision",
+    "order:migrate": "node infrastructure/order-db.cjs migrate",
+    "test:order:integration": "node infrastructure/order-db.cjs test",
+    "table:provision": "node infrastructure/table-db.cjs provision",
+    "table:migrate": "node infrastructure/table-db.cjs migrate",
+    "table:seed": "node infrastructure/table-db.cjs seed",
+    "test:table:integration": "node infrastructure/table-db.cjs test",
+    "menu:provision": "node infrastructure/menu-db.cjs provision",
+    "menu:migrate": "node infrastructure/menu-db.cjs migrate",
+    "menu:seed": "node infrastructure/menu-db.cjs seed",
+    "test:integration": "node infrastructure/menu-db.cjs test",
+    "dev:gateway": "npm run start:dev --workspace @saborfusion/api-gateway",
+    "start:gateway": "npm run start --workspace @saborfusion/api-gateway",
+    "test": "npm run test --workspaces --if-present",
+    "typecheck": "tsc --build tsconfig.json",
+    "infra:config": "docker compose config --quiet",
+    "infra:up": "docker compose up -d --wait --wait-timeout 180",
+    "infra:ps": "docker compose ps",
+    "infra:stop": "docker compose stop",
+    "infra:down": "docker compose down",
+    "infra:logs": "docker compose logs --tail 100 -f",
+    "dev:kitchen": "npm run dev --workspace @saborfusion/web-kitchen --",
+    "build:kitchen": "npm run build --workspace @saborfusion/web-kitchen",
+    "test:kitchen:web": "npm run test --workspace @saborfusion/web-kitchen",
+    "test:kitchen:browser": "npm run test:browser --workspace @saborfusion/web-kitchen --",
+    "kitchen:provision": "node infrastructure/kitchen-db.cjs provision",
+    "kitchen:migrate": "node infrastructure/kitchen-db.cjs migrate",
+    "test:kitchen:integration": "node infrastructure/kitchen-db.cjs test"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  }
+}

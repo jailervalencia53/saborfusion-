@@ -1,0 +1,46 @@
+import { ConflictException, Injectable, OnModuleInit, OnModuleDestroy, ServiceUnavailableException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { PrismaService } from './prisma.service';
+import { KitchenGateway } from './kitchen.gateway';
+import { OrderClient,OrderConflict } from './order-client';
+import { PermanentEventError,projection,type OrderSnapshot } from './contracts';
+import type { Prisma } from './generated/prisma/client';
+@Injectable()
+export class TicketsService implements OnModuleInit,OnModuleDestroy {
+ private syncing:Promise<void>|null=null;private timer?:NodeJS.Timeout;sourceAvailable=false;lastSync:string|null=null;
+ constructor(private readonly db:PrismaService,private readonly orders:OrderClient,private readonly gateway:KitchenGateway,private readonly config:ConfigService){}
+ onModuleInit(){if(this.config.get<number>('KITCHEN_SYNC_INTERVAL_MS')!>0){this.timer=setInterval(()=>void this.reconcile().catch(()=>{}),this.config.getOrThrow<number>('KITCHEN_SYNC_INTERVAL_MS'));this.timer.unref();void this.reconcile().catch(()=>{});}}
+ async onModuleDestroy(){if(this.timer)clearInterval(this.timer);await this.syncing?.catch(()=>{});}
+ async persist(order:OrderSnapshot,eventId?:string){
+  const data={...projection(order),items:projection(order).items as unknown as Prisma.InputJsonValue};
+  const changed=await this.db.$transaction(async tx=>{
+   if(eventId){const inbox=await tx.inboxEvent.findUnique({where:{id:eventId}});if(inbox){if(inbox.orderId!==order.id)throw new PermanentEventError('Event identity collision');return false;}}
+   const existing=await tx.kitchenTicket.findUnique({where:{id:order.id}});
+   await tx.kitchenTicket.upsert({where:{id:order.id},create:data,update:{}});
+   const updated=await tx.kitchenTicket.updateMany({where:{id:order.id,orderVersion:{lt:order.version}},data});
+   if(eventId){await tx.inboxEvent.createMany({data:[{id:eventId,orderId:order.id}],skipDuplicates:true});const inbox=await tx.inboxEvent.findUniqueOrThrow({where:{id:eventId}});if(inbox.orderId!==order.id)throw new PermanentEventError('Event identity collision');}
+   return !existing||updated.count>0;
+  });
+  if(changed)this.gateway.changed(order.id,order.version);
+ }
+ async consume(event:{eventId:string;orderId:string}){
+  const existing=await this.db.inboxEvent.findUnique({where:{id:event.eventId}});
+  if(existing){if(existing.orderId!==event.orderId)throw new PermanentEventError('Event identity collision');return;}
+  const order=await this.orders.get(event.orderId);await this.persist(order,event.eventId);
+ }
+ reconcile(){
+  if(this.syncing)return this.syncing;
+  this.syncing=(async()=>{let after:string|undefined;const seen=new Set<string>();try{
+   do{const page=await this.orders.page(after);for(const order of page.data)await this.persist(order);if(page.next&&seen.has(page.next))throw new Error('Repeated cursor');if(page.next)seen.add(page.next);after=page.next??undefined;}while(after);
+   this.sourceAvailable=true;this.lastSync=new Date().toISOString();
+  }catch(error){this.sourceAvailable=false;throw error;}finally{this.syncing=null;}})();return this.syncing;
+ }
+ async list(){await this.reconcile().catch(()=>{});return {data:await this.db.kitchenTicket.findMany({where:{active:true},orderBy:[{orderedAt:'asc'},{id:'asc'}]}),sourceAvailable:this.sourceAvailable,lastSync:this.lastSync};}
+ async change(id:string,status:'PREPARING'|'READY',expectedVersion:number){
+  try{const order=await this.orders.status(id,status,expectedVersion);await this.persist(order);this.sourceAvailable=true;return await this.db.kitchenTicket.findUniqueOrThrow({where:{id}});}
+  catch(error){
+   if(error instanceof OrderConflict){await this.persist(error.current);throw new ConflictException(error.message);}
+   this.sourceAvailable=false;throw new ServiceUnavailableException('Cambio sin confirmar. Sincroniza antes de volver a intentarlo; no se revertirá un cambio ya guardado en pedidos.');
+  }
+ }
+}

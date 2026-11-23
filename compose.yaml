@@ -1,0 +1,338 @@
+name: ${COMPOSE_PROJECT_NAME:-saborfusion-dev}
+
+x-service-defaults: &service-defaults
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  api-gateway:
+    <<: *service-defaults
+    build:
+      context: .
+      dockerfile: apps/api-gateway/Dockerfile
+      target: development
+    init: true
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      PORT: ${PORT:-3000}
+      CORS_ORIGINS: ${CORS_ORIGINS-http://localhost:5173}
+      MENU_SERVICE_URL: http://menu-service:${MENU_PORT:-3001}
+      MENU_HTTP_TIMEOUT_MS: ${MENU_HTTP_TIMEOUT_MS:-3000}
+      TABLE_SERVICE_URL: http://table-service:${TABLE_PORT:-3002}
+      TABLE_HTTP_TIMEOUT_MS: ${TABLE_HTTP_TIMEOUT_MS:-5000}
+      ORDER_SERVICE_URL: http://order-service:${ORDER_PORT:-3003}
+      KITCHEN_SERVICE_URL: http://kitchen-service:${KITCHEN_PORT:-3004}
+    ports:
+      - "127.0.0.1:${PORT:-3000}:${PORT:-3000}"
+    volumes:
+      - ./apps/api-gateway/src:/workspace/apps/api-gateway/src:ro
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:' + process.env.PORT + '/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+
+  menu-db-init:
+    <<: *service-defaults
+    build:
+      context: .
+      dockerfile: services/menu-service/Dockerfile
+      target: development
+    restart: "no"
+    command: ["node", "infrastructure/menu-db.cjs", "provision"]
+    environment:
+      MENU_DB_HOST: postgres
+      MENU_DB_PORT: "5432"
+      MENU_DB_USER: ${MENU_DB_USER:-menu_service}
+      MENU_DB_PASSWORD: ${MENU_DB_PASSWORD:?Define MENU_DB_PASSWORD con init-env.cjs}
+      MENU_DB_NAME: ${MENU_DB_NAME:-saborfusion_menu}
+      MENU_TEST_DB_NAME: ${MENU_TEST_DB_NAME:-saborfusion_menu_test}
+      POSTGRES_USER: ${POSTGRES_USER:-saborfusion_dev}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env}
+      POSTGRES_DB: ${POSTGRES_DB:-saborfusion}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  menu-service:
+    <<: *service-defaults
+    build:
+      context: .
+      dockerfile: services/menu-service/Dockerfile
+      target: development
+    init: true
+    command: ["sh", "-c", "npm run db:migrate --workspace @saborfusion/menu-service && npm run start --workspace @saborfusion/menu-service"]
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      MENU_PORT: ${MENU_PORT:-3001}
+      MENU_DB_HOST: postgres
+      MENU_DB_PORT: "5432"
+      MENU_DB_USER: ${MENU_DB_USER:-menu_service}
+      MENU_DB_PASSWORD: ${MENU_DB_PASSWORD:?Define MENU_DB_PASSWORD con init-env.cjs}
+      MENU_DB_NAME: ${MENU_DB_NAME:-saborfusion_menu}
+      MENU_TEST_DB_NAME: ${MENU_TEST_DB_NAME:-saborfusion_menu_test}
+      MENU_ADMIN_ENABLED: ${MENU_ADMIN_ENABLED:-false}
+      MENU_ADMIN_API_KEY: ${MENU_ADMIN_API_KEY-}
+    ports:
+      - "127.0.0.1:${MENU_PORT:-3001}:${MENU_PORT:-3001}"
+    depends_on:
+      menu-db-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:' + process.env.MENU_PORT + '/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+
+  table-db-init:
+    <<: *service-defaults
+    build:
+      context: .
+      dockerfile: services/table-service/Dockerfile
+      target: development
+    restart: "no"
+    command: ["node", "infrastructure/table-db.cjs", "provision"]
+    environment:
+      TABLE_DB_HOST: postgres
+      TABLE_DB_PORT: "5432"
+      TABLE_DB_USER: ${TABLE_DB_USER:-table_service}
+      TABLE_DB_PASSWORD: ${TABLE_DB_PASSWORD:?Define TABLE_DB_PASSWORD con init-env.cjs}
+      TABLE_DB_NAME: ${TABLE_DB_NAME:-saborfusion_table}
+      TABLE_TEST_DB_NAME: ${TABLE_TEST_DB_NAME:-saborfusion_table_test}
+      POSTGRES_USER: ${POSTGRES_USER:-saborfusion_dev}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env}
+      POSTGRES_DB: ${POSTGRES_DB:-saborfusion}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  table-service:
+    <<: *service-defaults
+    build:
+      context: .
+      dockerfile: services/table-service/Dockerfile
+      target: development
+    init: true
+    command: ["sh", "-c", "npm run db:migrate --workspace @saborfusion/table-service && npm run start --workspace @saborfusion/table-service"]
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      TABLE_PORT: ${TABLE_PORT:-3002}
+      TABLE_DB_HOST: postgres
+      TABLE_DB_PORT: "5432"
+      TABLE_DB_USER: ${TABLE_DB_USER:-table_service}
+      TABLE_DB_PASSWORD: ${TABLE_DB_PASSWORD:?Define TABLE_DB_PASSWORD con init-env.cjs}
+      TABLE_DB_NAME: ${TABLE_DB_NAME:-saborfusion_table}
+      TABLE_ADMIN_ENABLED: ${TABLE_ADMIN_ENABLED:-false}
+      TABLE_ADMIN_API_KEY: ${TABLE_ADMIN_API_KEY-}
+      TABLE_ORDER_SERVICE_KEY: ${TABLE_ORDER_SERVICE_KEY:?Define TABLE_ORDER_SERVICE_KEY}
+      TABLE_PUBLIC_MENU_URL: ${TABLE_PUBLIC_MENU_URL:-http://127.0.0.1:5173/}
+      DINING_SESSION_TTL_MINUTES: ${DINING_SESSION_TTL_MINUTES:-120}
+    ports:
+      - "127.0.0.1:${TABLE_PORT:-3002}:${TABLE_PORT:-3002}"
+    depends_on:
+      table-db-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:' + process.env.TABLE_PORT + '/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+
+  order-db-init:
+    <<: *service-defaults
+    build:
+      context: .
+      dockerfile: services/order-service/Dockerfile
+      target: development
+    restart: "no"
+    command: ["node", "infrastructure/order-db.cjs", "provision"]
+    environment:
+      ORDER_DB_HOST: postgres
+      ORDER_DB_PORT: "5432"
+      ORDER_DB_USER: ${ORDER_DB_USER:-order_service}
+      ORDER_DB_PASSWORD: ${ORDER_DB_PASSWORD:?Define ORDER_DB_PASSWORD}
+      ORDER_DB_NAME: ${ORDER_DB_NAME:-saborfusion_order}
+      ORDER_TEST_DB_NAME: ${ORDER_TEST_DB_NAME:-saborfusion_order_test}
+      POSTGRES_USER: ${POSTGRES_USER:-saborfusion_dev}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-saborfusion}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  order-service:
+    <<: *service-defaults
+    build:
+      context: .
+      dockerfile: services/order-service/Dockerfile
+      target: development
+    init: true
+    command: ["sh", "-c", "npm run db:migrate --workspace @saborfusion/order-service && npm run start --workspace @saborfusion/order-service"]
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      ORDER_PORT: ${ORDER_PORT:-3003}
+      ORDER_DB_HOST: postgres
+      ORDER_DB_PORT: "5432"
+      ORDER_DB_USER: ${ORDER_DB_USER:-order_service}
+      ORDER_DB_PASSWORD: ${ORDER_DB_PASSWORD:?Define ORDER_DB_PASSWORD}
+      ORDER_DB_NAME: ${ORDER_DB_NAME:-saborfusion_order}
+      MENU_SERVICE_URL: http://menu-service:${MENU_PORT:-3001}
+      TABLE_SERVICE_URL: http://table-service:${TABLE_PORT:-3002}
+      TABLE_ORDER_SERVICE_KEY: ${TABLE_ORDER_SERVICE_KEY:?Define TABLE_ORDER_SERVICE_KEY}
+      ORDER_ADMIN_ENABLED: ${ORDER_ADMIN_ENABLED:-false}
+      ORDER_MANAGER_API_KEY: ${ORDER_MANAGER_API_KEY-}
+      ORDER_PREPARER_API_KEY: ${ORDER_PREPARER_API_KEY-}
+      ORDER_DELIVERY_API_KEY: ${ORDER_DELIVERY_API_KEY-}
+      ORDER_OUTBOX_ENABLED: ${ORDER_OUTBOX_ENABLED:-true}
+      ORDER_KITCHEN_SERVICE_KEY: ${ORDER_KITCHEN_SERVICE_KEY:?Define ORDER_KITCHEN_SERVICE_KEY}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USER: ${RABBITMQ_USER:-saborfusion_dev}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Define RABBITMQ_PASSWORD}
+      RABBITMQ_VHOST: ${RABBITMQ_VHOST:-saborfusion}
+    ports:
+      - "127.0.0.1:${ORDER_PORT:-3003}:${ORDER_PORT:-3003}"
+    depends_on:
+      order-db-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:' + process.env.ORDER_PORT + '/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+
+  kitchen-db-init:
+    <<: *service-defaults
+    build:
+      context: .
+      dockerfile: services/kitchen-service/Dockerfile
+      target: development
+    restart: "no"
+    command: ["node", "infrastructure/kitchen-db.cjs", "provision"]
+    environment:
+      KITCHEN_DB_HOST: postgres
+      KITCHEN_DB_PORT: "5432"
+      KITCHEN_DB_USER: ${KITCHEN_DB_USER:-kitchen_service}
+      KITCHEN_DB_PASSWORD: ${KITCHEN_DB_PASSWORD:?Define KITCHEN_DB_PASSWORD}
+      KITCHEN_DB_NAME: ${KITCHEN_DB_NAME:-saborfusion_kitchen}
+      KITCHEN_TEST_DB_NAME: ${KITCHEN_TEST_DB_NAME:-saborfusion_kitchen_test}
+      POSTGRES_USER: ${POSTGRES_USER:-saborfusion_dev}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-saborfusion}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  kitchen-service:
+    <<: *service-defaults
+    build:
+      context: .
+      dockerfile: services/kitchen-service/Dockerfile
+      target: development
+    init: true
+    command: ["sh", "-c", "npm run db:migrate --workspace @saborfusion/kitchen-service && npm run start --workspace @saborfusion/kitchen-service"]
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      KITCHEN_PORT: ${KITCHEN_PORT:-3004}
+      KITCHEN_DB_HOST: postgres
+      KITCHEN_DB_PORT: "5432"
+      KITCHEN_DB_USER: ${KITCHEN_DB_USER:-kitchen_service}
+      KITCHEN_DB_PASSWORD: ${KITCHEN_DB_PASSWORD:?Define KITCHEN_DB_PASSWORD}
+      KITCHEN_DB_NAME: ${KITCHEN_DB_NAME:-saborfusion_kitchen}
+      ORDER_SERVICE_URL: http://order-service:${ORDER_PORT:-3003}
+      ORDER_KITCHEN_SERVICE_KEY: ${ORDER_KITCHEN_SERVICE_KEY:?Define ORDER_KITCHEN_SERVICE_KEY}
+      KITCHEN_STAFF_ACCESS_KEY: ${KITCHEN_STAFF_ACCESS_KEY:?Define KITCHEN_STAFF_ACCESS_KEY}
+      KITCHEN_SESSION_TTL_MINUTES: ${KITCHEN_SESSION_TTL_MINUTES:-480}
+      KITCHEN_ALLOWED_ORIGINS: ${KITCHEN_ALLOWED_ORIGINS:-http://127.0.0.1:5174,http://localhost:5174}
+      KITCHEN_CONSUMER_ENABLED: ${KITCHEN_CONSUMER_ENABLED:-true}
+      KITCHEN_SYNC_INTERVAL_MS: ${KITCHEN_SYNC_INTERVAL_MS:-10000}
+      KITCHEN_MAX_RETRIES: ${KITCHEN_MAX_RETRIES:-3}
+      KITCHEN_RETRY_DELAY_MS: ${KITCHEN_RETRY_DELAY_MS:-2000}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USER: ${RABBITMQ_USER:-saborfusion_dev}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Define RABBITMQ_PASSWORD}
+      RABBITMQ_VHOST: ${RABBITMQ_VHOST:-saborfusion}
+    ports:
+      - "127.0.0.1:${KITCHEN_PORT:-3004}:${KITCHEN_PORT:-3004}"
+    depends_on:
+      kitchen-db-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:' + process.env.KITCHEN_PORT + '/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+
+  postgres:
+    <<: *service-defaults
+    image: postgres:17.12-alpine3.23
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-saborfusion}
+      POSTGRES_USER: ${POSTGRES_USER:-saborfusion_dev}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env}
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-15432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  redis:
+    <<: *service-defaults
+    image: redis:8.10.3-alpine3.23
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Define REDIS_PASSWORD en .env}
+    command:
+      - /bin/sh
+      - -c
+      - exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -qx PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  rabbitmq:
+    <<: *service-defaults
+    image: rabbitmq:4.4.1-management-alpine
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-saborfusion_dev}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Define RABBITMQ_PASSWORD en .env}
+      RABBITMQ_DEFAULT_VHOST: ${RABBITMQ_VHOST:-saborfusion}
+    ports:
+      - "127.0.0.1:${RABBITMQ_PORT:-5672}:5672"
+      - "127.0.0.1:${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD-SHELL", "rabbitmq-diagnostics -q ping && rabbitmq-diagnostics -q check_running && rabbitmq-diagnostics -q check_port_connectivity"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 40s
+
+volumes:
+  postgres_data:
+  redis_data:
+  rabbitmq_data:

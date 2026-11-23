@@ -1,0 +1,56 @@
+generator client {
+  provider = "prisma-client"
+  output = "../src/generated/prisma"
+  moduleFormat = "cjs"
+  importFileExtension = "js"
+}
+datasource db {
+  provider = "postgresql"
+}
+enum TableStatus {
+  AVAILABLE
+  OCCUPIED
+  OUT_OF_SERVICE
+}
+enum DiningSessionStatus {
+  OPEN
+  CLOSED
+  EXPIRED
+}
+model Table {
+  id          String @id @db.Uuid
+  number      Int @unique
+  capacity    Int
+  status      TableStatus @default(AVAILABLE)
+  active      Boolean @default(true)
+  qrTokenHash String? @unique @db.Char(64)
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+  sessions    DiningSession[]
+
+  @@index([active, status])
+}
+model DiningSession {
+  id        String @id @db.Uuid
+  tableId   String @db.Uuid
+  table     Table @relation(fields: [tableId], references: [id], onDelete: Restrict)
+  status    DiningSessionStatus @default(OPEN)
+  openedAt  DateTime @default(now()) @db.Timestamptz(3)
+  closedAt  DateTime? @db.Timestamptz(3)
+  expiresAt DateTime @db.Timestamptz(3)
+  grants    OrderingGrant[]
+
+  @@index([tableId, openedAt])
+  @@index([status, expiresAt])
+}
+model OrderingGrant {
+  id String @id @db.Uuid
+  diningSessionId String @db.Uuid
+  session DiningSession @relation(fields: [diningSessionId], references: [id], onDelete: Restrict)
+  tokenHash String @unique @db.Char(64)
+  fulfillment String @db.VarChar(12)
+  expiresAt DateTime @db.Timestamptz(3)
+  revokedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([diningSessionId])
+}
