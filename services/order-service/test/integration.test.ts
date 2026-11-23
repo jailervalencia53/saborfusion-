@@ -23,7 +23,7 @@ before(async()=>{
     if(req.headers.authorization!=='Bearer '+token||revoked||!['a'.repeat(64),'b'.repeat(64)].includes(value.token)||(!open&&value.intent==='CREATE')){res.statusCode=401;res.end('{}');return;}
     res.end(JSON.stringify({grantId:value.token===token?grant:otherGrant,diningSessionId:session,tableId:table,tableNumber:1,fulfillment:'DINE_IN',expiresAt:new Date(Date.now()+600000).toISOString()}));
   });await new Promise<void>(resolve=>upstream.listen(0,'127.0.0.1',resolve));const address=upstream.address();assert.ok(address&&typeof address!=='string');const url=`http://127.0.0.1:${address.port}`;
-  Object.assign(process.env,{NODE_ENV:'test',MENU_SERVICE_URL:url,TABLE_SERVICE_URL:url,TABLE_ORDER_SERVICE_KEY:token,ORDER_OUTBOX_ENABLED:'false',RABBITMQ_USER:'test',RABBITMQ_PASSWORD:'test',ORDER_ADMIN_ENABLED:'true',ORDER_MANAGER_API_KEY:'m'.repeat(64),ORDER_PREPARER_API_KEY:'p'.repeat(64),ORDER_DELIVERY_API_KEY:'d'.repeat(64),ORDER_KITCHEN_SERVICE_KEY:'k'.repeat(48)});
+  Object.assign(process.env,{NODE_ENV:'test',MENU_SERVICE_URL:url,TABLE_SERVICE_URL:url,TABLE_ORDER_SERVICE_KEY:token,ORDER_OUTBOX_ENABLED:'false',RABBITMQ_USER:'test',RABBITMQ_PASSWORD:'test',ORDER_ADMIN_ENABLED:'true',ORDER_MANAGER_API_KEY:'m'.repeat(64),ORDER_PREPARER_API_KEY:'p'.repeat(64),ORDER_DELIVERY_API_KEY:'d'.repeat(64),ORDER_KITCHEN_SERVICE_KEY:'k'.repeat(48),ORDER_STAFF_SERVICE_KEY:'s'.repeat(48)});
   const {AppModule}=await import('../src/app.module.js');const module=await Test.createTestingModule({imports:[AppModule]}).compile();app=module.createNestApplication();app.useGlobalPipes(new ValidationPipe({whitelist:true,forbidNonWhitelisted:true,transform:true}));await app.init();db=app.get(PrismaService);server=app.getHttpServer() as Server;
   app.get(OutboxService).publish=async(_payload,id)=>{if(brokerFail)throw new Error('offline');published.push(id);};
 });
@@ -83,7 +83,24 @@ it('contrato interno de cocina autentica, pagina y serializa cambios sin regresi
  await request(server).patch(path).set('Authorization',auth).send({status:'PREPARING',expectedVersion:0,tableId:table}).expect(400);
  const starts=await Promise.all([request(server).patch(path).set('Authorization',auth).send({status:'PREPARING',expectedVersion:0}),request(server).patch(path).set('Authorization',auth).send({status:'PREPARING',expectedVersion:0})]);assert.ok(starts.every(row=>row.status===200));assert.equal((await db.order.findUniqueOrThrow({where:{id}})).version,1);
  await request(server).patch(path).set('Authorization',auth).send({status:'READY',expectedVersion:0}).expect(409);
+ const staff = 'Bearer ' + 's'.repeat(48);
+ const delivery = '/internal/staff/orders/' + id + '/deliver';
+ await request(server).get('/internal/staff/orders').query({tableId:table}).set('Authorization',auth).expect(401);
+ await request(server).patch(delivery).set('Authorization',auth).expect(401);
+ await request(server).patch(delivery).set('Authorization',staff).expect(409);
  const ready=await request(server).patch(path).set('Authorization',auth).send({status:'READY',expectedVersion:1}).expect(200);assert.equal(ready.body.version,2);
  await request(server).patch(path).set('Authorization',auth).send({status:'PREPARING',expectedVersion:2}).expect(409);
  assert.equal((await db.order.findUniqueOrThrow({where:{id}})).status,'READY');
+ await request(server).patch(path).set('Authorization',auth).send({status:'READY',expectedVersion:1}).expect(200);
+ const events = await db.outboxEvent.findMany({where:{orderId:id,type:'order.ready'}});
+ assert.equal(events.length,1);
+ assert.deepEqual(events[0]?.payload,{eventId:events[0]?.id,type:'order.ready',version:1,occurredAt:(await db.order.findUniqueOrThrow({where:{id}})).updatedAt.toISOString(),orderId:id,tableId:table,tableNumber:1});
+ const staffList = await request(server).get('/internal/staff/orders').query({tableId:table}).set('Authorization',staff).expect(200);
+ const row = staffList.body.data.find((value:{id:string})=>value.id===id);
+ assert.equal(row.status,'READY');
+ assert.equal(row.items[0].notes,'Sin sal');
+ assert.ok(!('clientGrantId' in row));
+ await request(server).patch(delivery).set('Authorization',staff).expect(200);
+ await request(server).patch(delivery).set('Authorization',staff).expect(409);
+ assert.equal((await db.order.findUniqueOrThrow({where:{id}})).status,'DELIVERED');
 });

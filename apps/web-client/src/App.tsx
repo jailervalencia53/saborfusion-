@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CakeSlice, ChefHat, Clock3, Fish, Flower2, Search, ShoppingBag, Soup, Sparkles, Utensils, Wine, X } from 'lucide-react';
+import { ArrowDown, CakeSlice, ChefHat, Fish, Flower2, Search, ShoppingBag, Soup, Sparkles, Utensils, Wine, X } from 'lucide-react';
 import { getCategories, getProducts, type MenuQuery } from '@/lib/api';
 import { useResource } from '@/hooks/use-resource';
 import { ProductCard } from '@/components/product-card';
@@ -63,21 +63,21 @@ function MenuApp() {
 
     <main id="inicio">
       <TableBanner />
-      <section className="hero container" aria-labelledby="hero-title">
-        <div className="hero-copy">
-          <span className="eyebrow hero-eyebrow"><span className="tiny-line" /> Cocina peruana, con alma</span>
-          <h1 id="hero-title">El sabor de{' '}<br />nuestras <em>raíces.</em></h1>
-          <p>Una carta para descubrir, una mesa para compartir. Déjate llevar por los sabores del Perú.</p>
-          <Button asChild className="hero-cta"><a href="#carta">Descubrir la carta</a></Button>
-          <div className="hero-signature"><Flower2 size={23} strokeWidth={1} aria-hidden="true" /><span>Tradición que se disfruta.</span></div>
+      <section className="hero" aria-labelledby="hero-title">
+        <div className="hero-copy container">
+          <h1 id="hero-title">Perú se sirve <em>a la mesa.</em></h1>
+          <p>De la costa a los fogones criollos, encuentra un plato para compartir.</p>
+          <Button asChild className="hero-cta"><a href="#carta">Ver la carta <ArrowDown size={17} aria-hidden="true" /></a></Button>
         </div>
-        <figure className="hero-photo"><img src="/images/hero-dining.jpg" alt="Una mesa compartida y un plato cuidadosamente presentado en un ambiente cálido" fetchPriority="high" /><figcaption>El arte de compartir la mesa · Imagen ambiental</figcaption><div className="hero-seal" aria-hidden="true">Sabor<br /><i>que reúne</i></div></figure>
+        <div className="hero-gallery container">
+          <figure className="hero-dish hero-dish-cold"><img src="/images/platos/ceviche_peruano.jpg" alt="Ceviche clásico" loading="lazy" /><figcaption>Ceviche clásico</figcaption></figure>
+          <figure className="hero-table"><img src="/images/hero-dining.jpg" alt="Mesa servida en un ambiente cálido" fetchPriority="high" /></figure>
+          <figure className="hero-dish hero-dish-grilled"><img src="/images/platos/anticuchos.jpg" alt="Anticuchos" loading="lazy" /><figcaption>Anticuchos</figcaption></figure>
+        </div>
       </section>
 
-      <div className="intro-line container"><span><Utensils size={17} aria-hidden="true" /> Sabores con historia</span><Flower2 size={15} aria-hidden="true" /><span>El gusto de compartir</span><Flower2 size={15} aria-hidden="true" /><span><Clock3 size={17} aria-hidden="true" /> A tu ritmo, a tu gusto</span></div>
-
       <section id="carta" className="menu-section container" aria-labelledby="menu-title">
-        <div className="menu-heading"><div><span className="eyebrow">Hecho para disfrutarse</span><h2 id="menu-title">Nuestra carta<span>.</span></h2></div><p>Encuentra ese plato<br /><em>que te hace volver.</em></p></div>
+        <div className="menu-heading"><h2 id="menu-title">Nuestra carta<span>.</span></h2></div>
 
         <div className="menu-controls">
           <div className="category-nav" role="group" aria-label="Filtrar por categoría">

@@ -1,5 +1,6 @@
 // Herramienta explícita de desarrollo. No elimina ni reinicializa bases existentes.
 const path = require('node:path');
+const { readdir } = require('node:fs/promises');
 const { spawnSync } = require('node:child_process');
 const { Client, escapeIdentifier, escapeLiteral } = require('pg');
 require('dotenv').config({ path: path.join(__dirname, '../.env'), quiet: true });
@@ -70,8 +71,58 @@ async function provision() {
   } finally { await admin.end(); }
 }
 
+// UUID del producto y nombre exacto del archivo publicado por Vite.
+const photos = [
+  ['00000000-0000-4000-8000-000000000101', 'PAPA_A_LA_HUANCAINA.webp'],
+  ['00000000-0000-4000-8000-000000000102', 'causa-limeña.jpg'],
+  ['00000000-0000-4000-8000-000000000103', 'anticuchos.jpg'],
+  ['00000000-0000-4000-8000-000000000104', 'lomo-saltado.png'],
+  ['00000000-0000-4000-8000-000000000105', 'Aji-gallina.jpg'],
+  ['00000000-0000-4000-8000-000000000106', 'arroz-con-pollo.jpg'],
+  ['00000000-0000-4000-8000-000000000107', 'ceviche_peruano.jpg'],
+  ['00000000-0000-4000-8000-000000000108', 'arroz-con-mariscos.jpg'],
+  ['00000000-0000-4000-8000-000000000109', 'jalea-mixta.jpg'],
+  ['00000000-0000-4000-8000-000000000110', 'suspiro-de-limena.jpg'],
+  ['00000000-0000-4000-8000-000000000111', 'mazamorra-morada.jpg'],
+  ['00000000-0000-4000-8000-000000000112', 'arroz-con_leche.webp'],
+];
+
+async function syncPhotos() {
+  const entries = await readdir(path.join(root, 'apps/web-client/public/images/platos'), { withFileTypes: true });
+  const files = new Set(entries.filter(entry => entry.isFile() && /\.(jpe?g|png|webp)$/i.test(entry.name)).map(entry => entry.name));
+  const client = new Client({ connectionString: urlFor(database), connectionTimeoutMillis: 5000 });
+  const results = [];
+  await client.connect();
+  try {
+    await client.query('BEGIN');
+    for (const [id, filename] of photos) {
+      if (!files.has(filename)) {
+        results.push(filename + ": sin archivo");
+        continue;
+      }
+      const imageUrl = '/images/platos/' + encodeURIComponent(filename);
+      const product = await client.query('SELECT "imageUrl" FROM "Product" WHERE id = $1 FOR UPDATE', [id]);
+      if (!product.rowCount) throw new Error("Producto ausente: " + id + " (" + filename + ")");
+      if (product.rows[0].imageUrl === imageUrl) {
+        results.push(filename + ": ya vinculada");
+        continue;
+      }
+      await client.query('UPDATE "Product" SET "imageUrl" = $1 WHERE id = $2', [imageUrl, id]);
+      results.push(filename + ": vinculada");
+    }
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    await client.end();
+  }
+  console.log(results.join("\n"));
+}
+
 async function main() {
   switch (command) {
+    case 'photos': return syncPhotos();
     case 'provision': return provision();
     case 'migrate': return run('db:migrate', process.env.MENU_DATABASE_URL || urlFor(database));
     case 'seed': return run('db:seed', process.env.MENU_DATABASE_URL || urlFor(database));
@@ -79,7 +130,7 @@ async function main() {
       if (testDatabase === database || !testDatabase.endsWith('_test')) throw new Error('Base de pruebas insegura');
       run('db:migrate', urlFor(testDatabase));
       return run('test:integration', urlFor(testDatabase));
-    default: throw new Error('Usar provision, migrate, seed o test');
+    default: throw new Error('Usar provision, migrate, seed, photos o test');
   }
 }
 main().catch(() => { console.error('Operación de base de menú fallida. Revisar variables, permisos y disponibilidad; no se imprimen credenciales.'); process.exitCode = 1; });

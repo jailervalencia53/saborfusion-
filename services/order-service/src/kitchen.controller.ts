@@ -4,7 +4,7 @@ import { IsIn, IsInt, IsOptional, IsUUID, Min } from 'class-validator';
 import { createHash, timingSafeEqual } from 'node:crypto';
 interface Request {headers:{authorization?:string};ip?:string}
 import { PrismaService } from './prisma.service';
-import { orderInclude, serialize } from './orders.service';
+import { orderInclude, recordReady, serialize } from './orders.service';
 @Injectable()
 export class KitchenInternalGuard implements CanActivate {
   constructor(private readonly config:ConfigService){}
@@ -36,7 +36,9 @@ export class KitchenOrdersController {
       const allowed=body.status==='PREPARING'?['PENDING','ACCEPTED']:['PREPARING'];
       if(order.version!==body.expectedVersion||!allowed.includes(order.status))throw new ConflictException({message:'El pedido cambió; sincroniza antes de continuar',current:serialize(order)});
       // Starting preparation also accepts a pending order, atomically in its owning database.
-      return serialize(await tx.order.update({where:{id},data:{status:body.status,version:{increment:1}},include:orderInclude}));
+      const updated = await tx.order.update({where:{id},data:{status:body.status,version:{increment:1}},include:orderInclude});
+      if (updated.status === 'READY') await recordReady(tx, updated);
+      return serialize(updated);
     });
   }
 }

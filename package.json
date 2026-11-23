@@ -47,7 +47,11 @@
     "test:kitchen:browser": "npm run test:browser --workspace @saborfusion/web-kitchen --",
     "kitchen:provision": "node infrastructure/kitchen-db.cjs provision",
     "kitchen:migrate": "node infrastructure/kitchen-db.cjs migrate",
-    "test:kitchen:integration": "node infrastructure/kitchen-db.cjs test"
+    "test:kitchen:integration": "node infrastructure/kitchen-db.cjs test",
+    "dev:staff": "npm run dev --workspace @saborfusion/web-staff --",
+    "build:staff": "npm run build --workspace @saborfusion/web-staff",
+    "test:staff:browser": "npm run test:browser --workspace @saborfusion/web-staff --",
+    "test:notification": "npm run test --workspace @saborfusion/notification-service"
   },
   "devDependencies": {
     "typescript": "5.9.3"

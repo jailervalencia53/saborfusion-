@@ -7,6 +7,12 @@ import { canonical, cents, digest, transition, type Role } from './policy';
 import { Prisma, type OrderStatus } from './generated/prisma/client';
 export const orderInclude={items:{orderBy:{productId:'asc' as const}}};
 export function serialize(value:unknown):unknown{return JSON.parse(JSON.stringify(value,(_key,v:unknown)=>typeof v==='bigint'?Number(v):v));}
+export async function recordReady(tx: Prisma.TransactionClient, order: {id:string;tableId:string;tableNumber:number;fulfillment:string;updatedAt:Date}) {
+  if (order.fulfillment !== 'DINE_IN') return;
+  const eventId = randomUUID();
+  const payload = {eventId,type:'order.ready',version:1,occurredAt:order.updatedAt.toISOString(),orderId:order.id,tableId:order.tableId,tableNumber:order.tableNumber};
+  await tx.outboxEvent.create({data:{id:eventId,orderId:order.id,type:payload.type,payload}});
+}
 @Injectable()
 export class OrdersService {
   constructor(private readonly prisma:PrismaService,private readonly upstream:UpstreamService){}
@@ -50,12 +56,14 @@ export class OrdersService {
     const order=await this.prisma.order.findFirst({where:{id,clientGrantId:access.grantId},include:orderInclude});
     if(!order)throw new NotFoundException('Pedido no encontrado');return serialize(order);
   }
-  async changeStatus(id:string,status:Exclude<OrderStatus,'PENDING'>,role:Role){
+  async changeStatus(id:string,status:Exclude<OrderStatus,'PENDING'>,role:Role, fulfillment?: 'DINE_IN'){
     return this.prisma.$transaction(async tx=>{
       await tx.$queryRaw`SELECT "id" FROM "Order" WHERE "id"=${id}::uuid FOR UPDATE`;
-      const order=await tx.order.findUnique({where:{id}});if(!order)throw new NotFoundException();
+      const order=await tx.order.findUnique({where:{id}});if(!order || (fulfillment && order.fulfillment !== fulfillment))throw new NotFoundException();
       transition(order.status,status,role);
-      return serialize(await tx.order.update({where:{id},data:{status,version:{increment:1}},include:orderInclude}));
+      const updated = await tx.order.update({where:{id},data:{status,version:{increment:1}},include:orderInclude});
+      if (status === 'READY') await recordReady(tx, updated);
+      return serialize(updated);
     });
   }
 }

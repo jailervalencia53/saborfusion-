@@ -31,7 +31,7 @@ it('usa solo el token QR y presenta la mesa obtenida del servidor, no la de la U
   expect(JSON.parse(call[1]?.body as string)).toEqual({token});
   expect(screen.getByText(/Para consumir en mesa · Sesión activa/)).toBeInTheDocument();
   expect(localStorage.getItem('saborfusion.cart.v1')).not.toContain(token);
-  await user.click(screen.getByRole('link',{name:'Descubrir la carta'}));
+  await user.click(screen.getByRole('link',{name:'Ver la carta'}));
   expect(window.location.hash).toBe('#qr='+token);
   expect(screen.getByRole('heading',{name:'Mesa 03 · 4 personas'})).toBeInTheDocument();
 });

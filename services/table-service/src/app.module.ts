@@ -8,13 +8,14 @@ import { AdminGuard } from './admin.guard';
 import { PrismaService } from './prisma.service';
 import { QrService } from './qr.service';
 import { TableService } from './table.service';
-import { AdminTableController, PublicTableController } from './table.controller';
+import { AdminTableController, PublicTableController, StaffTablesController } from './table.controller';
 import { HealthController } from './health.controller';
 import { OrderingAccess, OrderingAdminController, OrderingInternalController } from './ordering.controller';
 
 export const environmentSchema = Joi.object({
   NODE_ENV: Joi.string().valid('development','test','production').default('development'),
   TABLE_PORT: Joi.number().integer().min(1).max(65535).default(3002),
+  TABLE_STAFF_SERVICE_KEY: Joi.string().min(32).allow('').optional(),
   TABLE_ORDER_SERVICE_KEY: Joi.string().min(32).optional(),
   TABLE_DATABASE_URL: Joi.string().uri({ scheme: ['postgresql','postgres'] }).required(),
   TABLE_ADMIN_ENABLED: Joi.boolean().default(false),
@@ -32,7 +33,7 @@ if (process.env.NODE_ENV !== 'test') config({ path: resolve(__dirname, '../../..
     if (result.error) throw new Error('Configuración Table Service inválida');
     return result.value as Record<string, unknown>;
   } })],
-  controllers: [AdminTableController, PublicTableController, HealthController, OrderingAdminController, OrderingInternalController],
+  controllers: [AdminTableController, PublicTableController, HealthController, OrderingAdminController, OrderingInternalController, StaffTablesController],
   providers: [PrismaService, TableService, QrService, AdminGuard, OrderingAccess],
 })
 export class AppModule {}

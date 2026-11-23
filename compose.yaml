@@ -25,6 +25,7 @@ services:
       TABLE_SERVICE_URL: http://table-service:${TABLE_PORT:-3002}
       TABLE_HTTP_TIMEOUT_MS: ${TABLE_HTTP_TIMEOUT_MS:-5000}
       ORDER_SERVICE_URL: http://order-service:${ORDER_PORT:-3003}
+      NOTIFICATION_SERVICE_URL: http://notification-service:${NOTIFICATION_PORT:-3005}
       KITCHEN_SERVICE_URL: http://kitchen-service:${KITCHEN_PORT:-3004}
     ports:
       - "127.0.0.1:${PORT:-3000}:${PORT:-3000}"
@@ -128,6 +129,7 @@ services:
       TABLE_DB_USER: ${TABLE_DB_USER:-table_service}
       TABLE_DB_PASSWORD: ${TABLE_DB_PASSWORD:?Define TABLE_DB_PASSWORD con init-env.cjs}
       TABLE_DB_NAME: ${TABLE_DB_NAME:-saborfusion_table}
+      TABLE_STAFF_SERVICE_KEY: ${TABLE_STAFF_SERVICE_KEY:?Define TABLE_STAFF_SERVICE_KEY}
       TABLE_ADMIN_ENABLED: ${TABLE_ADMIN_ENABLED:-false}
       TABLE_ADMIN_API_KEY: ${TABLE_ADMIN_API_KEY-}
       TABLE_ORDER_SERVICE_KEY: ${TABLE_ORDER_SERVICE_KEY:?Define TABLE_ORDER_SERVICE_KEY}
@@ -186,6 +188,7 @@ services:
       MENU_SERVICE_URL: http://menu-service:${MENU_PORT:-3001}
       TABLE_SERVICE_URL: http://table-service:${TABLE_PORT:-3002}
       TABLE_ORDER_SERVICE_KEY: ${TABLE_ORDER_SERVICE_KEY:?Define TABLE_ORDER_SERVICE_KEY}
+      ORDER_STAFF_SERVICE_KEY: ${ORDER_STAFF_SERVICE_KEY:?Define ORDER_STAFF_SERVICE_KEY}
       ORDER_ADMIN_ENABLED: ${ORDER_ADMIN_ENABLED:-false}
       ORDER_MANAGER_API_KEY: ${ORDER_MANAGER_API_KEY-}
       ORDER_PREPARER_API_KEY: ${ORDER_PREPARER_API_KEY-}
@@ -248,6 +251,8 @@ services:
       KITCHEN_DB_PASSWORD: ${KITCHEN_DB_PASSWORD:?Define KITCHEN_DB_PASSWORD}
       KITCHEN_DB_NAME: ${KITCHEN_DB_NAME:-saborfusion_kitchen}
       ORDER_SERVICE_URL: http://order-service:${ORDER_PORT:-3003}
+      TABLE_SERVICE_URL: http://table-service:${TABLE_PORT:-3002}
+      TABLE_STAFF_SERVICE_KEY: ${TABLE_STAFF_SERVICE_KEY:?Define TABLE_STAFF_SERVICE_KEY}
       ORDER_KITCHEN_SERVICE_KEY: ${ORDER_KITCHEN_SERVICE_KEY:?Define ORDER_KITCHEN_SERVICE_KEY}
       KITCHEN_STAFF_ACCESS_KEY: ${KITCHEN_STAFF_ACCESS_KEY:?Define KITCHEN_STAFF_ACCESS_KEY}
       KITCHEN_SESSION_TTL_MINUTES: ${KITCHEN_SESSION_TTL_MINUTES:-480}
@@ -272,6 +277,63 @@ services:
       timeout: 5s
       retries: 10
       start_period: 40s
+
+
+  notification-db-init:
+    <<: *service-defaults
+    image: ${COMPOSE_PROJECT_NAME:-saborfusion-dev}-notification-service
+    build: &notification-build
+      context: .
+      dockerfile: services/notification-service/Dockerfile
+      target: development
+    restart: "no"
+    command: ["node", "infrastructure/notification-db.cjs"]
+    environment:
+      <<: &notification-db
+        NOTIFICATION_DB_HOST: postgres
+        NOTIFICATION_DB_PORT: "5432"
+        NOTIFICATION_DB_USER: ${NOTIFICATION_DB_USER:-notification_service}
+        NOTIFICATION_DB_NAME: ${NOTIFICATION_DB_NAME:-saborfusion_notification}
+        NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?Define NOTIFICATION_DB_PASSWORD}
+      POSTGRES_USER: ${POSTGRES_USER:-saborfusion_dev}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-saborfusion}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  notification-service:
+    <<: *service-defaults
+    image: ${COMPOSE_PROJECT_NAME:-saborfusion-dev}-notification-service
+    build: *notification-build
+    init: true
+    environment:
+      <<: *notification-db
+      NOTIFICATION_PORT: ${NOTIFICATION_PORT:-3005}
+      STAFF_ACCESS_KEY: ${STAFF_ACCESS_KEY:?Define STAFF_ACCESS_KEY}
+      STAFF_ALLOWED_ORIGINS: ${STAFF_ALLOWED_ORIGINS:-http://127.0.0.1:5175,http://localhost:5175}
+      ORDER_STAFF_SERVICE_KEY: ${ORDER_STAFF_SERVICE_KEY:?Define ORDER_STAFF_SERVICE_KEY}
+      TABLE_STAFF_SERVICE_KEY: ${TABLE_STAFF_SERVICE_KEY:?Define TABLE_STAFF_SERVICE_KEY}
+      ORDER_SERVICE_URL: http://order-service:${ORDER_PORT:-3003}
+      TABLE_SERVICE_URL: http://table-service:${TABLE_PORT:-3002}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USER: ${RABBITMQ_USER:-saborfusion_dev}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Define RABBITMQ_PASSWORD}
+      RABBITMQ_VHOST: ${RABBITMQ_VHOST:-saborfusion}
+    ports:
+      - "127.0.0.1:${NOTIFICATION_PORT:-3005}:${NOTIFICATION_PORT:-3005}"
+    depends_on:
+      notification-db-init:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:' + process.env.NOTIFICATION_PORT + '/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
 
   postgres:
     <<: *service-defaults

@@ -24,7 +24,7 @@ Abrir **http://127.0.0.1:5174** e introducir `KITCHEN_STAFF_ACCESS_KEY` del `.en
 
 La pantalla muestra pedidos por estado, mesa, identificador, productos, cantidades, observaciones y minutos desde su creación. El tiempo es antigüedad, no una promesa de entrega. Las tarjetas tienen botones **Iniciar preparación** y **Marcar como listo**; las acciones se bloquean si no hay conexión Socket.IO o no se pudo verificar Order Service. El filtro permite concentrarse en una etapa. **Sonido apagado** es el estado inicial; activarlo con el botón habilita Web Audio mediante interacción explícita. Las alertas visuales funcionan sin audio y se respeta movimiento reducido.
 
-Los tickets READY permanecen visibles hasta que el pedido pase a DELIVERED o CANCELLED mediante los permisos existentes de Order Service. No se implementa pantalla de mozos ni entrega desde cocina.
+El pase retira los tickets cuando el pedido pasa a DELIVERED o CANCELLED. En consumo en mesa también los retira cuando la sesión exacta deja de estar abierta, aunque se abra otra sesión para la misma mesa. Kitchen verifica las sesiones con el endpoint interno de solo lectura de Table Service en cada sincronización. Cerrar la mesa conserva el estado y el historial de pedidos. Los pedidos para llevar siguen el estado de Order Service. No se implementa pantalla de mozos ni entrega desde cocina.
 
 ## Contratos de acceso y API
 

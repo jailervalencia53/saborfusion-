@@ -17,10 +17,12 @@ Los comandos siguientes se ejecutan en PowerShell. Se utiliza `npm.cmd` para evi
 apps/api-gateway/ API Gateway NestJS
 apps/web-client/  Carta digital React, Vite, Tailwind CSS y shadcn/ui
 apps/web-kitchen/ Pase de cocina React, responsive y autenticado
+apps/web-staff/   Panel de mozos React y Socket.IO
 services/menu-service/ Propietario del menú y sus migraciones Prisma
 services/table-service/ Mesas, sesiones, QR y autorizaciones de clientes
 services/order-service/ Pedidos, precios históricos e idempotencia/outbox
 services/kitchen-service/ Tickets persistentes, RabbitMQ y Socket.IO
+services/notification-service/ Avisos persistentes y sesiones de mozo
 packages/         Futuros paquetes compartidos
 infrastructure/   Provisionamiento y verificaciones de desarrollo
 docs/             Contratos, seguridad y guías de verificación
@@ -352,7 +354,7 @@ docker compose ps -a
 El verificador comprueba pedido, líneas, totales, unicidad y evento publicado. Los IDs de los pedidos E2E quedan en `.cache/orders-verification.json`; no contiene credenciales. El flujo de demostración real se ejecuta con `npm.cmd run test:web:browser -- --workers=1 e2e/orders.spec.ts` y deja los pedidos PENDING guardados y la sesión de mesa 01 abierta.
 
 
-## Pase de cocina (fase actual)
+## Pase de cocina
 
 [Resultados reales de la verificación: 58 pruebas aprobadas](docs/kitchen-verification.md).
 
@@ -383,3 +385,9 @@ npm.cmd run test:kitchen:browser
 ```
 
 El E2E crea pedidos nuevos de demostración desde el carrito y los deja READY. Los cuatro pedidos originales se comprueban sin avanzar su estado.
+
+## Panel de mozos y avisos en tiempo real
+
+Abre **http://127.0.0.1:5175/** con `npm.cmd run dev:staff` y el valor de `STAFF_ACCESS_KEY` del `.env` local. El panel muestra mesas y sesiones reales, pedidos con su detalle y avisos de cocina persistentes. Los mozos pueden confirmar la entrega de un pedido listo.
+
+[Arquitectura, arranque y prueba del flujo cocina → mozo → entrega](docs/staff-service.md).

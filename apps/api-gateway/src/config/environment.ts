@@ -5,6 +5,7 @@ export function parseCorsOrigins(value: string): string[] {
 }
 
 export const environmentSchema = Joi.object({
+  NOTIFICATION_SERVICE_URL:Joi.string().uri({scheme:['http','https']}).default('http://127.0.0.1:3005'),
   KITCHEN_SERVICE_URL:Joi.string().uri({scheme:['http','https']}).default('http://127.0.0.1:3004'),
   ORDER_SERVICE_URL: Joi.string().uri({scheme:['http','https']}).default('http://127.0.0.1:3003'),
   TABLE_SERVICE_URL: Joi.string().uri({ scheme: ['http', 'https'] }).default('http://127.0.0.1:3002'),

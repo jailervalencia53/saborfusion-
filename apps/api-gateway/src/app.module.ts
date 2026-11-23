@@ -1,3 +1,4 @@
+import { StaffHttpService, StaffProxyController } from './staff/staff.controller';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { resolve } from 'node:path';
@@ -21,7 +22,7 @@ import { KitchenHttpService, KitchenProxyController } from './kitchen/kitchen.co
       validationOptions: { abortEarly: false, allowUnknown: true },
     }),
   ],
-  controllers: [HealthController, MenuController, TableProxyController, AdminTableProxyController, OrderProxyController, AdminOrderProxyController, KitchenProxyController],
-  providers: [MenuHttpService, TableHttpService, OrderHttpService, KitchenHttpService],
+  controllers: [HealthController, MenuController, TableProxyController, AdminTableProxyController, OrderProxyController, AdminOrderProxyController, KitchenProxyController, StaffProxyController],
+  providers: [MenuHttpService, TableHttpService, OrderHttpService, KitchenHttpService, StaffHttpService],
 })
 export class AppModule {}

@@ -38,7 +38,7 @@ afterEach(() => vi.unstubAllGlobals());
 describe('Carta digital', () => {
   it('renderiza la identidad, los registros reales recibidos y el placeholder local', async () => {
     render(<App />);
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('El sabor de nuestras raíces.');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Perú se sirve a la mesa.');
     expect(await screen.findByRole('heading', { name: 'Lomo saltado' })).toBeInTheDocument();
     expect(screen.getByText('S/ 38.00')).toBeInTheDocument();
     expect(screen.getByAltText(/fotografía de Lomo saltado pendiente/i)).toHaveAttribute('src', '/images/menu-placeholder.svg');

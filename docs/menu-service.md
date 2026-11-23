@@ -129,3 +129,33 @@ Invoke-RestMethod 'http://localhost:3000/api/products?q=lomo' | ConvertTo-Json -
 ```
 
 Menu Service ejecuta código compilado en Docker: reconstruir la imagen tras cambiar código o esquema. No se monta el cliente generado desde Windows. Para futuros cambios crear migraciones nuevas, sin editar las ya aplicadas. Detener con `docker compose stop menu-service`, conservando los volúmenes.
+
+
+## Fotografías locales de la carta
+
+Coloca las fotos en `apps/web-client/public/images/platos`. Respeta el nombre exacto de cada archivo, incluidas las mayúsculas y los acentos. Se admiten JPG, JPEG, PNG y WebP. Si cambias un nombre o formato, actualiza el mapeo en `infrastructure/menu-db.cjs` y conserva el UUID del producto.
+
+Con Docker Compose en ejecución, sincroniza desde la raíz del proyecto.
+
+```powershell
+node infrastructure/menu-db.cjs photos
+```
+
+El comando usa la conexión del Menu Service configurada en el archivo .env y actualiza solo imageUrl para los archivos presentes. Si falta un archivo, conserva el valor existente. La carta muestra su imagen de referencia si el producto carece de URL o si la foto no se puede cargar.
+
+| Producto | Archivo |
+| --- | --- |
+| Papa a la huancaína | `PAPA_A_LA_HUANCAINA.webp` |
+| Causa limeña | `causa-limeña.jpg` |
+| Anticuchos | `anticuchos.jpg` |
+| Lomo saltado | `lomo-saltado.png` |
+| Ají de gallina | `Aji-gallina.jpg` |
+| Arroz con pollo | `arroz-con-pollo.jpg` |
+| Ceviche clásico | `ceviche_peruano.jpg` |
+| Arroz con mariscos | `arroz-con-mariscos.jpg` |
+| Jalea mixta | `jalea-mixta.jpg` |
+| Suspiro a la limeña | `suspiro-de-limena.jpg` |
+| Mazamorra morada | `mazamorra-morada.jpg` |
+| Arroz con leche | `arroz-con_leche.webp` |
+
+Vite copia las fotos a `apps/web-client/dist/images/platos` al ejecutar `npm.cmd run build:web`. Publica dist completo y configura el hosting para servir /images/platos/ como archivos estáticos antes del fallback de la SPA. La API del despliegue debe devolver las mismas rutas en imageUrl.

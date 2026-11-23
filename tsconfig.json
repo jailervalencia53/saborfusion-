@@ -19,6 +19,12 @@
     },
     {
       "path": "./services/kitchen-service"
+    },
+    {
+      "path": "./services/notification-service"
+    },
+    {
+      "path": "./apps/web-staff"
     }
   ]
 }
