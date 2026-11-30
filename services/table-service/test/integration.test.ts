@@ -60,7 +60,7 @@ describe('Mesas y sesiones con PostgreSQL real', () => {
     const before=await prisma.table.findUniqueOrThrow({where:{id:other.id}});
     assert.ok(before.qrArchive);assert.ok(!before.qrArchive.includes(issued.body.url as string));
     await request(server).get(route).expect(401);
-    const preview=await request(server).get(route).set('Authorization',auth).expect(200);assert.ok(preview.body.pngBase64);
+    const preview=await request(server).get(route).set('Authorization',auth).expect(200).expect('Cache-Control','no-store');assert.ok(preview.body.pngBase64);assert.equal(preview.body.url,issued.body.url);
     const files=await request(server).get(route+'?format=files').set('Authorization',auth).expect(200);assert.equal(files.body.url,issued.body.url);
     await request(server).post(route+'/archive').set('Authorization',auth).send({url:issued.body.url}).expect(201);
     assert.equal((await prisma.table.findUniqueOrThrow({where:{id:other.id}})).qrTokenHash,before.qrTokenHash);

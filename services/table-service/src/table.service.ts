@@ -19,7 +19,18 @@ export class TableService {
     const archive=this.seal(url.toString());if(!archive)throw new ServiceUnavailableException('Archivo QR no configurado.');
     return this.prisma.$transaction(async tx=>{const table=await this.lock(tx,id);if(!table.active||table.qrTokenHash!==hashQrToken(token!))throw new ConflictException('La exportación no corresponde al QR activo de esta mesa.');await tx.table.update({where:{id},data:{qrArchive:archive}});return {imported:true,tableNumber:table.number};});
   }
-  async exportedQr(id:string,full=false){const table=await this.prisma.table.findUnique({where:{id}});if(!table?.active||!table.qrTokenHash||!table.qrArchive)throw new NotFoundException('Esta mesa no tiene un QR oficial archivado y activo.');let url:URL;try{url=new URL(this.unseal(table.qrArchive));}catch{throw new ServiceUnavailableException('No se pudo abrir el archivo QR.');}const token=new URLSearchParams(url.hash.slice(1)).get('qr');if(!token||hashQrToken(token)!==table.qrTokenHash)throw new NotFoundException('Este QR fue eliminado o reemplazado.');if(full){url.hash='';return this.qr.render(table.number,token,url.toString());}return {tableNumber:table.number,pngBase64:(await QRCode.toBuffer(url.toString(),{width:256,margin:4,errorCorrectionLevel:'M',color:{dark:'#4A2C1D',light:'#FFFFFF'}})).toString('base64')};}
+  async exportedQr(id:string,full=false){
+    const table=await this.prisma.table.findUnique({where:{id}});
+    if(!table?.active||!table.qrTokenHash||!table.qrArchive)throw new NotFoundException('Esta mesa no tiene un QR oficial archivado y activo.');
+    let url:URL;
+    try{url=new URL(this.unseal(table.qrArchive));}catch{throw new ServiceUnavailableException('No se pudo abrir el archivo QR.');}
+    const token=new URLSearchParams(url.hash.slice(1)).get('qr');
+    if(!token||hashQrToken(token)!==table.qrTokenHash)throw new NotFoundException('Este QR fue eliminado o reemplazado.');
+    if(full){url.hash='';return this.qr.render(table.number,token,url.toString());}
+    const href=url.toString();
+    const png=await QRCode.toBuffer(href,{width:256,margin:4,errorCorrectionLevel:'M',color:{dark:'#4A2C1D',light:'#FFFFFF'}});
+    return {tableNumber:table.number,url:href,pngBase64:png.toString('base64')};
+  }
   private async lock(tx: Prisma.TransactionClient, id: string): Promise<Table> {
     const rows = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "Table" WHERE "id"=${id}::uuid FOR UPDATE`;
     if (!rows.length) throw new NotFoundException('Mesa no encontrada');

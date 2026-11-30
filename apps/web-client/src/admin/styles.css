@@ -23,6 +23,9 @@
 
 .admin-form-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:10px;padding-top:12px;border-top:1px solid #d4b67b30}.admin-form-actions>button{min-height:44px}@media(max-width:600px){.admin-form-actions>button{flex:1}}
 
+.admin-qr-open { min-height: 40px; margin-bottom: .6rem; }
+.admin-qr-open:hover { border-color: #d4b67b; background: #d4b67b14; }
+.admin-qr-open:focus-visible { outline: 2px solid #d4b67b; outline-offset: 3px; }
 .admin-qr-control{display:flex;align-items:center;justify-content:center;gap:12px;margin:15px 0;font-size:12px}.admin-table-card .admin-qr-switch{padding:3px;width:52px;height:30px;border-radius:20px;background:#17120f;border:1px solid #d4b67b77;display:inline-flex;justify-content:flex-start}.admin-qr-switch>span{display:block;width:22px;height:22px;border-radius:50%;background:#c4b7a7;transition:transform .18s}.admin-table-card .admin-qr-switch[aria-checked=true]{background:#d4b67b}.admin-qr-switch[aria-checked=true]>span{transform:translateX(21px);background:#211b17}@media(prefers-reduced-motion:reduce){.admin-qr-switch>span{transition:none}}
 
 .admin-metric-leader {

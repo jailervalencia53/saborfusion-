@@ -1,11 +1,11 @@
 import {useState,type FormEvent} from 'react';
-import {Download,Printer,Trash2,Star,Plus,KeyRound,Users} from 'lucide-react';
+import {Download,ExternalLink,Printer,Trash2,Star,Plus,KeyRound,Users} from 'lucide-react';
 import {Dialog,DialogContent,DialogTitle,DialogDescription} from '@/components/ui/dialog';
 import {adminRequest,AdminError} from './api';
 import {useAdminData} from './resource';
 type Props={csrf:string;onUnauthorized:()=>void};
 type Table={id:string;number:number;capacity:number;active:boolean;status:string;qrEnabled:boolean;qrActive?:boolean};
-type Qr={tableNumber:number;pngBase64:string;pdfBase64:string};
+type Qr={tableNumber:number;pngBase64:string;pdfBase64:string;url?:string};
 const roles:Record<string,string>={ADMIN:'Administrador',WAITER:'Mozo',KITCHEN:'Cocina',CASHIER:'Caja'};
 function message(e:unknown){return e instanceof Error?e.message:'No se pudo completar la operación.';}
 export default function Sections({section,...props}:Props&{section:string}){return section==='Mesas y QR'?<Tables {...props}/>:section==='Personal'?<Personnel {...props}/>:section==='Reseñas'?<Reviews {...props}/>:<Categories {...props}/>;}
@@ -62,7 +62,24 @@ function Reviews({csrf,onUnauthorized}:Props){
  </>;
 }
 function download(base64:string,mime:string,name:string){const a=document.createElement('a');a.href='data:'+mime+';base64,'+base64;a.download=name;a.click();}
-function QrPreview({table,onUnauthorized}:{table:Table;onUnauthorized:()=>void}){const data=useAdminData<Qr>('/qr/'+table.id,onUnauthorized);return data.data?<img className="admin-qr" src={'data:image/png;base64,'+data.data.pngBase64} alt={'QR oficial de mesa '+table.number}/>:<p role={data.error?'alert':'status'}>{data.error??'Cargando QR…'}</p>;}
+function qrHref(value?:string){
+ if(!value)return null;
+ try{
+  const url=new URL(value);
+  const tokens=new URLSearchParams(url.hash.slice(1)).getAll('qr');
+  if(!['http:','https:'].includes(url.protocol)||url.username||url.password||tokens.length!==1||!/^[a-f0-9]{64}$/.test(tokens[0]!))return null;
+  return url.toString();
+ }catch{return null;}
+}
+function QrPreview({table,onUnauthorized}:{table:Table;onUnauthorized:()=>void}){
+ const {data,error}=useAdminData<Qr>('/qr/'+table.id,onUnauthorized);
+ if(!data)return <p role={error?'alert':'status'}>{error??'Cargando QR…'}</p>;
+ const href=table.active&&(table.qrActive??table.qrEnabled)&&table.status!=='OUT_OF_SERVICE'?qrHref(data.url):null;
+ return <div>
+  <img className="admin-qr" src={'data:image/png;base64,'+data.pngBase64} alt={'QR oficial de mesa '+table.number}/>
+  {href&&<a className="admin-subtle admin-qr-open" href={href} target="_blank" rel="noopener noreferrer" aria-label={'Abrir carta de mesa '+table.number} title="Abrir en una pestaña nueva"><ExternalLink size={15} aria-hidden="true"/>Abrir carta</a>}
+ </div>;
+}
 function Tables({csrf,onUnauthorized}:Props){
  const tables=useAdminData<{data:Table[]}>('/tables',onUnauthorized);const [error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[draft,setDraft]=useState<{id?:string;number:number;capacity:number}|null>(null),[confirm,setConfirm]=useState<Table|null>(null);
  async function run(action:()=>Promise<void>){setBusy(true);setError('');setNotice('');try{await action();}catch(e){setError(message(e));if(e instanceof AdminError&&e.status===401)onUnauthorized();}finally{setBusy(false);}}
