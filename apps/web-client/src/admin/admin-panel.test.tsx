@@ -19,12 +19,38 @@ it('producto compacto, valida decimales y permite selección de archivos',async(
 it('reseñas muestran estrellas y comentario, sin datos de moderación',async()=>{const user=userEvent.setup();render(<AdminPanel initialSession={session}/>);await user.click(screen.getByRole('button',{name:'Reseñas'}));expect(await screen.findByText('Muy buena atención')).toBeVisible();expect(screen.getByLabelText('5 de 5 estrellas')).toBeVisible();expect(screen.queryByText(/Historial de moderación/)).toBeNull();});
 it('QR oficial visible y eliminación confirmada conservando mesa e historial',async()=>{const user=userEvent.setup();render(<AdminPanel initialSession={session}/>);await user.click(screen.getByRole('button',{name:'Mesas y QR'}));expect(await screen.findByAltText('QR oficial de mesa 1')).toBeVisible();await user.click(screen.getByRole('button',{name:'Eliminar QR mesa 1'}));expect(await screen.findByRole('dialog')).toHaveTextContent('La mesa, sus visitas y pedidos se conservarán');expect(request.mock.calls.some(c=>c[1]==='DELETE')).toBe(false);});
 it('personal permite crear usuario sin correo y exige contraseñas coincidentes',async()=>{const user=userEvent.setup();render(<AdminPanel initialSession={session}/>);await user.click(screen.getByRole('button',{name:'Personal'}));await user.click(await screen.findByRole('button',{name:'Agregar usuario'}));await user.type(screen.getByLabelText('Nombre de usuario'),'mozo.nuevo');await user.type(screen.getByLabelText('Nueva contraseña'),'Mi frase personal 123');await user.type(screen.getByLabelText('Repite la contraseña'),'Otra frase personal 123');await user.click(screen.getByRole('button',{name:'Guardar'}));expect(await screen.findByRole('alert')).toHaveTextContent('no coinciden');expect(request.mock.calls.some(c=>c[1]==='POST')).toBe(false);});
-it('permite desactivar agotados y reactivarlos sin modificar precios',async()=>{
+it('permite pausar productos y reactivarlos conservando los precios',async()=>{
  const user=userEvent.setup();const original=request.getMockImplementation()!;let available=true;
  request.mockImplementation(async(path:string,method?:string,body?:{available:boolean})=>{if(path==='/products/p'&&method==='PATCH'){available=body!.available;return {};}const result=await original(path,method,body);if(path.startsWith('/products?'))result.data[0].available=available;return result;});
  render(<AdminPanel initialSession={session}/>);await user.click(screen.getByRole('button',{name:'Productos'}));await user.click(await screen.findByRole('button',{name:'Desactivar'},{timeout:5000}));
- await waitFor(()=>expect(request).toHaveBeenCalledWith('/products/p','PATCH',{available:false},session.csrf));expect(await screen.findByText('Agotado')).toBeVisible();
+ await waitFor(()=>expect(request).toHaveBeenCalledWith('/products/p','PATCH',{available:false},session.csrf));expect(await screen.findByText('Pausado')).toBeVisible();
  await user.click(screen.getByRole('button',{name:'Activar'}));await waitFor(()=>expect(request).toHaveBeenCalledWith('/products/p','PATCH',{available:true},session.csrf));expect(await screen.findByRole('button',{name:'Desactivar'})).toBeVisible();
+});
+it('repone las porciones de un plato agotado desde el panel',async()=>{
+ const user=userEvent.setup();
+ const original=request.getMockImplementation()!;
+ let quantity=0,version=3;
+ request.mockImplementation(async(path:string,method?:string,body?:{quantity:number;version:number})=>{
+  if(path==='/products/p/stock'&&method==='PATCH'){
+   expect(body?.version).toBe(version);
+   quantity=body!.quantity;
+   version++;
+   return {};
+  }
+  const result=await original(path,method,body);
+  if(path.startsWith('/products?'))result.data[0].inventory={quantity,reserved:0,availableQuantity:quantity,version};
+  return result;
+ });
+ render(<AdminPanel initialSession={session}/>);
+ await user.click(screen.getByRole('button',{name:'Productos'}));
+ expect(await screen.findByText('Agotado')).toBeVisible();
+ await user.click(screen.getByRole('button',{name:'Existencias'}));
+ const field=screen.getByRole('spinbutton',{name:'Porciones preparadas'});
+ await user.clear(field);
+ await user.type(field,'5');
+ await user.click(screen.getByRole('button',{name:'Guardar existencias'}));
+ expect(await screen.findByText('5 porciones disponibles')).toBeVisible();
+ expect(request).toHaveBeenCalledWith('/products/p/stock','PATCH',{quantity:5,version:3},session.csrf);
 });
 it('administración apaga el acceso con interruptor sin eliminar el QR',async()=>{const user=userEvent.setup();render(<AdminPanel initialSession={session}/>);await user.click(screen.getByRole('button',{name:'Mesas y QR'}));const control=await screen.findByRole('switch',{name:'Acceso QR de mesa 1'});expect(control).toHaveAttribute('aria-checked','true');await user.click(control);await waitFor(()=>expect(request).toHaveBeenCalledWith('/tables/t/qr/status','PATCH',{active:false},session.csrf));expect(request.mock.calls.some(c=>c[1]==='DELETE')).toBe(false);});
 it('salir invalida cookie sin guardar claves en localStorage',async()=>{const user=userEvent.setup(),closed=vi.fn(),storage=vi.spyOn(Storage.prototype,'setItem');render(<AdminPanel initialSession={session} onAccessClosed={closed}/>);await user.click(screen.getByRole('button',{name:'Salir'}));await waitFor(()=>expect(closed).toHaveBeenCalled());expect(request).toHaveBeenCalledWith('/auth/session','DELETE',undefined,session.csrf);expect(storage).not.toHaveBeenCalled();});

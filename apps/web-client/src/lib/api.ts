@@ -7,6 +7,7 @@ export interface Category {
   active: boolean;
 }
 export interface Product {
+  stockQuantity?: number | null;
   id: string;
   categoryId: string;
   name: string;
@@ -52,7 +53,7 @@ function parsePage<T>(body: unknown, guard: (value: unknown) => value is T): Pag
   return body as unknown as Page<T>;
 }
 async function get(path: string, signal: AbortSignal): Promise<unknown> {
-  const response = await fetch(baseUrl + path, { signal, headers: { Accept: 'application/json' } });
+  const response = await fetch(baseUrl + path, { signal, cache: path.startsWith('/products') ? 'no-store' : 'default', headers: { Accept: 'application/json' } });
   if (!response.ok) throw new ApiError(response.status, response.status === 404 ? 'Este plato ya no está disponible en la carta.' : 'No pudimos consultar la carta. Inténtalo nuevamente.');
   return response.json() as Promise<unknown>;
 }

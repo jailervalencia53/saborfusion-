@@ -1,9 +1,10 @@
-import { BadGatewayException, BadRequestException, GatewayTimeoutException, HttpException, Injectable } from '@nestjs/common';
+import { BadGatewayException, BadRequestException, GatewayTimeoutException, HttpException, Injectable, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { InventoryHttp } from './inventory-http.service';
 
 @Injectable()
 export class MenuHttpService {
-  constructor(private readonly config: ConfigService) {}
+  constructor(private readonly config: ConfigService, @Optional() private readonly inventory?: InventoryHttp) {}
 
   async get(path: string, query: Record<string, unknown> = {}): Promise<unknown> {
     const url = new URL(path, this.config.getOrThrow<string>('MENU_SERVICE_URL'));
@@ -14,7 +15,7 @@ export class MenuHttpService {
     try {
       const response = await fetch(url, { signal: AbortSignal.timeout(this.config.getOrThrow<number>('MENU_HTTP_TIMEOUT_MS')), redirect: 'error' });
       const body: unknown = await response.json();
-      if (response.ok) return body;
+      if (response.ok) return path.startsWith('/products') && this.inventory ? this.inventory.attach(body) : body;
       if ([400, 404].includes(response.status)) throw new HttpException(body as Record<string, unknown>, response.status);
       throw new BadGatewayException('Menu Service no disponible');
     } catch (error: unknown) {

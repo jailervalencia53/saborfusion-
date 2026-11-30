@@ -1,3 +1,5 @@
+import { InventoryController } from './inventory.controller';
+import { InventoryService } from './inventory.service';
 import { ReviewService,ReviewController,AdminReviewController } from './reviews/reviews';
 import { AccountsService } from './accounts/accounts.service';
 import { AccountController,InternalAccountController } from './accounts/accounts.controller';
@@ -55,7 +57,7 @@ class HealthController {
 }
 @Module({
   imports:[ConfigModule.forRoot({isGlobal:true,envFilePath:resolve(__dirname,'../../../.env'),ignoreEnvFile:process.env.NODE_ENV==='test',validationSchema:environmentSchema,validationOptions:{allowUnknown:true,abortEarly:false}})],
-  controllers:[CashierOrdersController,ReviewController,AdminReviewController,AccountController,InternalAccountController,ClientBillingController,ClientDocumentController,InternalBillingController,HealthController,OrdersController,AdminOrdersController,KitchenOrdersController,StaffOrdersController,CheckoutController,StaffCheckoutController,CustomerOrdersController,CustomerInternalController],
-  providers:[AdminSalesSummary,CashierInternalGuard,ReviewService,AccountsService,BillingService,BillingPdf,PrismaService,OrdersService,UpstreamService,OutboxService,KitchenInternalGuard,CheckoutService,CustomerTrackingService],
+  controllers:[InventoryController,CashierOrdersController,ReviewController,AdminReviewController,AccountController,InternalAccountController,ClientBillingController,ClientDocumentController,InternalBillingController,HealthController,OrdersController,AdminOrdersController,KitchenOrdersController,StaffOrdersController,CheckoutController,StaffCheckoutController,CustomerOrdersController,CustomerInternalController],
+  providers:[InventoryService,AdminSalesSummary,CashierInternalGuard,ReviewService,AccountsService,BillingService,BillingPdf,PrismaService,OrdersService,UpstreamService,OutboxService,KitchenInternalGuard,CheckoutService,CustomerTrackingService],
 })
 export class AppModule{}

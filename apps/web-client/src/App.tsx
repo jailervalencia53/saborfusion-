@@ -42,7 +42,7 @@ function MenuApp() {
     return () => window.clearTimeout(timer);
   }, [search]);
   const loadProducts = useCallback((signal: AbortSignal) => getProducts(query, signal), [query]);
-  const products = useResource(loadProducts);
+  const products = useResource(loadProducts, 15000);
   const resultsRef = useRef<HTMLDivElement>(null);
   const paginationRequest = useRef<MenuQuery | null>(null);
   useEffect(() => {

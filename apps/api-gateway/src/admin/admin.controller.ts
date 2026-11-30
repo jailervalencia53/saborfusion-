@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, Header, Injectable, Param, ParseUUIDPipe
 import { ConfigService } from '@nestjs/config';
 import { IsString, Matches, MaxLength, MinLength } from 'class-validator';
 import { AdminSecurity, type AdminRequest } from './admin-security';
+import { InventoryHttp } from '../menu/inventory-http.service';
 class LoginDto { @IsString() @Matches(/^[a-zA-Z0-9._-]{3,64}$/) username!:string;@IsString() @MinLength(1) @MaxLength(128) password!:string; }
 interface ResponseHeaders {setHeader:(name:string,value:string)=>void;}
 @Controller('admin/auth')
@@ -20,9 +21,13 @@ export class AdminMenuHttp {
 }
 @Controller('admin')
 export class AdminMenuProxyController {
-  constructor(private readonly menu:AdminMenuHttp){}
+  constructor(private readonly menu:AdminMenuHttp,private readonly inventory:InventoryHttp){}
   private query(query:Record<string,string>){return new URLSearchParams(query).toString();}
-  @Get('products') @Header('Cache-Control','no-store') products(@Query() query:Record<string,string>){return this.menu.request('GET','/admin/products?'+this.query(query));}
+  @Get('products') @Header('Cache-Control','no-store') async products(@Query() query:Record<string,string>){return this.inventory.attach(await this.menu.request('GET','/admin/products?'+this.query(query)),true);}
+  @Patch('products/:id/stock') async setStock(@Param('id',new ParseUUIDPipe()) id:string,@Body() body:unknown){
+    await this.menu.request('GET','/admin/products/'+id);
+    return this.inventory.set(id,body);
+  }
   @Post('products') createProduct(@Body() body:unknown){return this.menu.request('POST','/admin/products',body);}
   @Patch('products/:id') updateProduct(@Param('id',new ParseUUIDPipe()) id:string,@Body() body:unknown){return this.menu.request('PATCH','/admin/products/'+id,body);}
   @Delete('products/:id') archiveProduct(@Param('id',new ParseUUIDPipe()) id:string){return this.menu.request('DELETE','/admin/products/'+id);}

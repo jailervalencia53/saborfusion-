@@ -89,6 +89,26 @@ it('caja conserva Yape y efectivo en una misma cuenta dividida sin duplicar pago
  assert.deepEqual([...view.body.paidMethods].sort(),['CASH','YAPE']);assert.equal(view.body.account.paidCents,'3003');assert.equal(view.body.account.balanceCents,'0');
  assert.equal(await db.sharedPart.count({where:{sessionId:visit,status:'PAID'}}),2);
 });
+it('mantiene las porciones de una selección compartida hasta completar todos sus pagos',async()=>{
+ const stock=()=>request(server).post('/internal/inventory/lookup').auth(admin,{type:'bearer'}).send({ids:[product]}).expect(201);
+ const before=(await stock()).body[0];
+ await request(server).patch('/internal/inventory/'+product).auth(admin,{type:'bearer'}).send({quantity:before.reserved+2,version:before.version}).expect(200);
+ try{
+  await share(2);
+  const held=(await stock()).body[0];
+  assert.equal(held.reserved,before.reserved+2);
+  assert.equal(held.availableQuantity,0);
+  const {parts}=await plan({mode:'EQUAL',people:2});
+  await pay(parts[0]!.id);
+  assert.equal((await stock()).body[0].quantity,held.quantity);
+  await pay(parts[1]!.id,second);
+  const settled=(await stock()).body[0];
+  assert.equal(settled.quantity,held.quantity-2);
+  assert.equal(settled.reserved,before.reserved);
+ }finally{
+  await db.productStock.deleteMany({where:{productId:product}});
+ }
+});
 it('caja registra tarjeta simulada en el propietario y la entrega repetida no duplica transiciones',async()=>{
  const body={fulfillment:'DINE_IN',items:[{productId:product,quantity:1,notes:''}]};const quote=await req('post','/orders/quote',body).expect(201);
  const created=await req('post','/orders/checkouts',{...body,quoteHash:quote.body.quoteHash,method:'CASH'}).expect(201);

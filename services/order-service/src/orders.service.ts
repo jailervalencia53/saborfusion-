@@ -1,3 +1,4 @@
+import { InventoryService } from './inventory.service';
 import { ConflictException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from './prisma.service';
@@ -16,7 +17,7 @@ export async function recordReady(tx: Prisma.TransactionClient, order: {id:strin
 }
 @Injectable()
 export class OrdersService {
-  constructor(private readonly prisma:PrismaService,private readonly upstream:UpstreamService){}
+  constructor(private readonly prisma:PrismaService,private readonly upstream:UpstreamService,private readonly inventory:InventoryService){}
   async prepare(body:QuoteDto,access:Access){
     const input=canonical(body);
     if(input.fulfillment!==access.fulfillment)throw new UnauthorizedException('La modalidad debe coincidir con la autorización del personal');
@@ -29,7 +30,11 @@ export class OrdersService {
     const snapshot={fulfillment:input.fulfillment,notes:input.notes,items,totalCents};
     return {...snapshot,quoteHash:digest({grantId:access.grantId,...snapshot}),tableNumber:access.tableNumber,grantId:access.grantId,expiresAt:access.expiresAt};
   }
-  async quote(body:QuoteDto,token:string){return this.prepare(body,await this.upstream.access(token,'CREATE'));}
+  async quote(body:QuoteDto,token:string){
+    const quote=await this.prepare(body,await this.upstream.access(token,'CREATE'));
+    await this.inventory.check(quote.items);
+    return quote;
+  }
   async create(body:CreateOrderDto,token:string,key:string){
     const access=await this.upstream.access(token,'READ');const requestHash=digest({...canonical(body),quoteHash:body.quoteHash});
     const replay=async()=>{

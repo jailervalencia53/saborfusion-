@@ -32,7 +32,7 @@ before(async()=>{
     if(req.headers.authorization!=='Bearer '+token||revoked||!['a'.repeat(64),'b'.repeat(64)].includes(value.token)||(!open&&value.intent==='CREATE')){res.statusCode=401;res.end('{}');return;}
     res.end(JSON.stringify({grantId:value.token===token?grant:otherGrant,diningSessionId:session,tableId:table,tableNumber:1,fulfillment:'DINE_IN',expiresAt:new Date(Date.now()+600000).toISOString()}));
   });await new Promise<void>(resolve=>upstream.listen(0,'127.0.0.1',resolve));const address=upstream.address();assert.ok(address&&typeof address!=='string');const url=`http://127.0.0.1:${address.port}`;
-  Object.assign(process.env,{NODE_ENV:'test',KITCHEN_SERVICE_URL:url,KITCHEN_TRACKING_SERVICE_KEY:'r'.repeat(48),ORDER_NOTIFICATION_SERVICE_KEY:'n'.repeat(48),MENU_SERVICE_URL:url,TABLE_SERVICE_URL:url,TABLE_ORDER_SERVICE_KEY:token,ORDER_OUTBOX_ENABLED:'false',RABBITMQ_USER:'test',RABBITMQ_PASSWORD:'test',ORDER_ADMIN_ENABLED:'true',ORDER_MANAGER_API_KEY:'m'.repeat(64),ORDER_PREPARER_API_KEY:'p'.repeat(64),ORDER_DELIVERY_API_KEY:'d'.repeat(64),ORDER_KITCHEN_SERVICE_KEY:'k'.repeat(48),ORDER_STAFF_SERVICE_KEY:'s'.repeat(48)});
+  Object.assign(process.env,{NODE_ENV:'test',KITCHEN_SERVICE_URL:url,KITCHEN_TRACKING_SERVICE_KEY:'r'.repeat(48),ORDER_NOTIFICATION_SERVICE_KEY:'n'.repeat(48),MENU_SERVICE_URL:url,TABLE_SERVICE_URL:url,TABLE_ORDER_SERVICE_KEY:token,BILLING_ADMIN_SERVICE_KEY:'i'.repeat(48),ORDER_OUTBOX_ENABLED:'false',RABBITMQ_USER:'test',RABBITMQ_PASSWORD:'test',ORDER_ADMIN_ENABLED:'true',ORDER_MANAGER_API_KEY:'m'.repeat(64),ORDER_PREPARER_API_KEY:'p'.repeat(64),ORDER_DELIVERY_API_KEY:'d'.repeat(64),ORDER_KITCHEN_SERVICE_KEY:'k'.repeat(48),ORDER_STAFF_SERVICE_KEY:'s'.repeat(48)});
   const {AppModule}=await import('../src/app.module.js');const module=await Test.createTestingModule({imports:[AppModule]}).compile();app=module.createNestApplication();app.useGlobalPipes(new ValidationPipe({whitelist:true,forbidNonWhitelisted:true,transform:true}));await app.init();db=app.get(PrismaService);server=app.getHttpServer() as Server;
   app.get(OutboxService).publish=async(_payload,id)=>{if(brokerFail)throw new Error('offline');published.push(id);};
 });
@@ -245,6 +245,48 @@ it('Yape, Plin y tarjeta conservan el método, con un pedido y comprobante por p
     const tracking=await request(server).get('/orders/'+orderId+'/tracking').auth(token,{type:'bearer'}).expect(200);
     assert.equal(tracking.body.payment.method,method);
   }
+});
+
+it('reserva porciones, libera una cancelación y descuenta una sola vez al agotar el stock',async()=>{
+ const billingKey='i'.repeat(48);
+ const lookup=(credential=billingKey)=>request(server).post('/internal/inventory/lookup').auth(credential,{type:'bearer'}).send({ids:[product]});
+ const set=(quantity:number,version:number)=>request(server).patch('/internal/inventory/'+product).auth(billingKey,{type:'bearer'}).send({quantity,version});
+ const prepared=(quantity:number)=>({...body(),items:[{productId:product,quantity}]});
+ const currentQuote=(payload:object,credential=token)=>request(server).post('/orders/quote').auth(credential,{type:'bearer'}).send(payload);
+ const start=(payload:object,hash:string,credential=token)=>request(server).post('/orders/checkouts').auth(credential,{type:'bearer'}).set('Idempotency-Key',randomUUID()).send({...payload,quoteHash:hash,method:'YAPE'});
+ // Finish pending fixtures from earlier scenarios before verifying precise stock totals.
+ await db.checkout.updateMany({where:{clientGrantId:{in:[grant,otherGrant]},status:'PENDING'},data:{status:'CANCELLED'}});
+ try{
+  await lookup(token).expect(401);
+  const updated=await set(5,0).expect(200);
+  const first=await currentQuote(prepared(3)).expect(201);
+  const second=await currentQuote(prepared(3),otherToken).expect(201);
+  const outcomes=await Promise.all([start(prepared(3),first.body.quoteHash),start(prepared(3),second.body.quoteHash,otherToken)]);
+  assert.deepEqual(outcomes.map(row=>row.status).sort(),[201,409]);
+  const winner=outcomes[0]!.status===201?0:1;
+  const held=outcomes[winner]!.body.checkout.id as string;
+  const reserved=(await lookup().expect(201)).body[0];
+  assert.equal(reserved.reserved,3);
+  assert.equal(reserved.availableQuantity,2);
+  await set(2,updated.body.version).expect(400);
+  await request(server).post('/orders/checkouts/'+held+'/cancel').auth(winner===0?token:otherToken,{type:'bearer'}).expect(200);
+  const full=await currentQuote(prepared(5)).expect(201);
+  const waiting=await start(prepared(5),full.body.quoteHash).expect(201);
+  assert.equal((await lookup().expect(201)).body[0].availableQuantity,0);
+  const payPath='/orders/checkouts/'+waiting.body.checkout.id+'/demo-pay';
+  const [paid,replay]=await Promise.all([1,2].map(()=>request(server).post(payPath).auth(token,{type:'bearer'}).expect(200)));
+  owned.push(paid!.body.order.id);
+  assert.equal(paid!.body.order.id,replay!.body.order.id);
+  const exhausted=(await lookup().expect(201)).body[0];
+  assert.equal(exhausted.quantity,0);
+  assert.equal(exhausted.reserved,0);
+  assert.equal((await currentQuote(prepared(1)).expect(409)).body.code,'PRODUCT_OUT_OF_STOCK');
+  await set(10,updated.body.version).expect(409);
+  await set(10,exhausted.version).expect(200);
+  await currentQuote(prepared(1)).expect(201);
+ }finally{
+  await db.productStock.deleteMany({where:{productId:product}});
+ }
 });
 
 it('el cierre comprueba pagos y serializa nuevas selecciones con el bloqueo de visita',async()=>{

@@ -19,6 +19,12 @@ enum Fulfillment {
  DINE_IN
  TAKEAWAY
 }
+model ProductStock {
+ productId String @id @db.Uuid
+ quantity Int?
+ version Int @default(0)
+}
+
 model Order {
  id String @id @db.Uuid
  clientGrantId String @db.Uuid

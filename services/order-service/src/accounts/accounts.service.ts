@@ -1,3 +1,4 @@
+import { InventoryService } from '../inventory.service';
 import { isNamedDigitalPayment } from '../payment-methods';
 import {receiver,type IssueDocumentDto} from '../billing/contracts';
 import { BadRequestException,ConflictException,Injectable,NotFoundException,UnauthorizedException } from '@nestjs/common';
@@ -16,7 +17,7 @@ type Tx=Prisma.TransactionClient;
 const active=['AVAILABLE','RESERVED','PAID'];
 @Injectable()
 export class AccountsService {
- constructor(private readonly db:PrismaService,private readonly upstream:UpstreamService,private readonly orders:OrdersService,private readonly billing:BillingService,private readonly config:ConfigService){}
+ constructor(private readonly db:PrismaService,private readonly upstream:UpstreamService,private readonly orders:OrdersService,private readonly billing:BillingService,private readonly config:ConfigService,private readonly inventory:InventoryService){}
  private async lock(tx:Tx,sessionId:string,closed=false){
   await tx.$executeRaw`INSERT INTO "SessionCheckoutGate" ("sessionId") VALUES (${sessionId}::uuid) ON CONFLICT DO NOTHING`;
   const [gate]=await tx.$queryRaw<{blocked:boolean}[]>`SELECT blocked FROM "SessionCheckoutGate" WHERE "sessionId"=${sessionId}::uuid FOR UPDATE`;
@@ -55,6 +56,7 @@ export class AccountsService {
   }
   return this.mutate(access,'CLIENT:'+access.grantId,key,'SHARE',{id},async tx=>{
    const prior=await tx.sharedCharge.findUnique({where:{id}});if(prior)return {chargeId:prior.id,shared:true};
+   await this.inventory.lock(tx,quote.items);
    const current=await tx.checkout.findUniqueOrThrow({where:{id}});
    if(current.status!=='PENDING'||current.expiresAt<=new Date())throw new ConflictException('La selección venció o ya fue procesada.');
    await tx.sharedCharge.create({data:{id,sessionId:access.diningSessionId,tableId:access.tableId,tableNumber:access.tableNumber,ownerGrantId:access.grantId,totalCents:current.totalCents,units:{create:quote.items.flatMap(item=>Array.from({length:item.quantity},(_,i)=>({id:randomUUID(),productId:item.productId,name:item.name,ordinal:i+1,priceCents:BigInt(item.unitPriceCents)})))}}});
@@ -125,14 +127,17 @@ export class AccountsService {
   if(!settlement&&(staffActor?part.method!=='CASH':!isNamedDigitalPayment(part.method)))throw new ConflictException('El efectivo requiere confirmación del mozo; el pago digital corresponde al cliente.');
   if(part.status==='PAID')return {id,status:'PAID',replayed:true,isDemo:true};
   // Availability is checked before recording money; accepted historical prices are preserved.
-  if(part.status!=='PAID'){const units=await this.db.sharedUnit.findMany({where:{chargeId:{in:[...new Set(part.allocations.map(a=>a.unit.chargeId))]}}});for(const productId of new Set(units.map(u=>u.productId)))await this.upstream.product(productId);}
+  const chargeIds=[...new Set(part.allocations.map(a=>a.unit.chargeId))];
+  const units=await this.db.sharedUnit.findMany({where:{chargeId:{in:chargeIds}}});
+  for(const productId of new Set(units.map(u=>u.productId)))await this.upstream.product(productId);
   if(settlement?.method==='CASH'&&(!Number.isSafeInteger(settlement.receivedCents)||BigInt(settlement.receivedCents!)<part.amountCents))throw new BadRequestException('El efectivo recibido no cubre este pago.');
   return this.mutate(access,staffActor?(settlement?'CASHIER:'+staffActor.slice(8):'WAITER:'+staffActor):'CLIENT:'+access.grantId,key,'PAY',{id,...(settlement?{settlement}:{})},async tx=>{
    const current=await tx.sharedPart.findUniqueOrThrow({where:{id}});
    if(current.status==='PAID')return {id,status:'PAID',replayed:true};
+   await this.inventory.lock(tx,units);
    if(current.status!=='RESERVED'||current.expiresAt<=new Date())throw new ConflictException('La reserva venció o fue cancelada. No registres ningún cobro.');
    await tx.sharedPart.update({where:{id},data:{status:'PAID',paidAt:new Date(),...(settlement?{method:settlement.method,receivedCents:settlement.method==='CASH'?BigInt(settlement.receivedCents!):null,changeCents:settlement.method==='CASH'?BigInt(settlement.receivedCents!)-current.amountCents:null}:{})}});
-   for(const chargeId of new Set(part.allocations.map(a=>a.unit.chargeId))){
+   for(const chargeId of chargeIds){
     const charge=await tx.sharedCharge.findUniqueOrThrow({where:{id:chargeId},include:{checkout:true,units:{include:{allocations:{where:{part:{status:'PAID'}}}}}}});
     const paid=charge.units.reduce((sum,u)=>sum+u.allocations.reduce((s,a)=>s+a.amountCents,0n),0n);
     if(paid>charge.totalCents)throw new ConflictException('La cuenta requiere revisión.');
@@ -140,6 +145,7 @@ export class AccountsService {
     // A former QR owner must still be authorized; sharing cannot resurrect a revoked grant.
     await this.upstream.accessById(charge.ownerGrantId,'CREATE');
     const quote=charge.checkout.snapshot as unknown as Awaited<ReturnType<OrdersService['prepare']>>;
+    await this.inventory.consume(tx,quote.items);
     const order=await tx.order.create({data:{id:randomUUID(),clientGrantId:charge.ownerGrantId,diningSessionId:charge.sessionId,tableId:charge.tableId,tableNumber:charge.tableNumber,fulfillment:quote.fulfillment,notes:quote.notes,totalCents:charge.totalCents,idempotencyKey:charge.checkout.idempotencyKey,requestHash:charge.checkout.requestHash,items:{create:quote.items.map(item=>({id:randomUUID(),productId:item.productId,name:item.name,quantity:item.quantity,notes:item.notes,unitPriceCents:BigInt(item.unitPriceCents),subtotalCents:BigInt(item.subtotalCents)}))}},include:orderInclude});
     const eventId=randomUUID();await tx.outboxEvent.create({data:{id:eventId,orderId:order.id,type:'order.created',payload:{eventId,type:'order.created',version:1,occurredAt:order.createdAt.toISOString(),order:serialize(order)} as Prisma.InputJsonValue}});
     await tx.checkout.update({where:{id:chargeId},data:{status:'PAID',paidAt:new Date(),orderId:order.id}});

@@ -20,6 +20,7 @@ import { environmentSchema } from './config/environment';
 import { HealthController } from './health/health.controller';
 import { MenuController } from './menu/menu.controller';
 import { MenuHttpService } from './menu/menu-http.service';
+import { InventoryHttp } from './menu/inventory-http.service';
 import { TableProxyController, AdminTableProxyController } from './tables/table.controller';
 import { TableHttpService } from './tables/table-http.service';
 import { OrderHttpService, OrderProxyController, AdminOrderProxyController } from './orders/order.controller';
@@ -38,6 +39,6 @@ import { AdminSummaryProxy,BillingHttp,ClientBillingProxy,AdminBillingProxy,Staf
     }),
   ],
   controllers: [AssistantController,AdminQrController,AdminImagesController,MenuMediaController,PersonnelController,AdminSummaryProxy,CashierProxy,PersonalController,ReviewProxy,AttentionProxy,StaffAttentionProxy,AdminFeedbackProxy,AccountProxy,StaffAccountProxy,AdminAccountProxy,ClientBillingProxy,AdminBillingProxy,StaffBillingProxy,AdminAuthController, AdminMenuProxyController, HealthController, MenuController, TableProxyController, AdminTableProxyController, OrderProxyController, AdminOrderProxyController, KitchenProxyController, StaffProxyController],
-  providers: [AssistantService,{provide:AI_SELECTOR,useClass:OllamaSelector},PersonalDirectory,CashierHttp,FeedbackHttp,BillingHttp,AdminStore, AdminSecurity, AdminMenuHttp, {provide:APP_GUARD,useClass:AdminSessionGuard}, MenuHttpService, TableHttpService, OrderHttpService, KitchenHttpService, StaffHttpService],
+  providers: [AssistantService,{provide:AI_SELECTOR,useClass:OllamaSelector},PersonalDirectory,CashierHttp,FeedbackHttp,BillingHttp,AdminStore, AdminSecurity, AdminMenuHttp, {provide:APP_GUARD,useClass:AdminSessionGuard}, MenuHttpService, InventoryHttp, TableHttpService, OrderHttpService, KitchenHttpService, StaffHttpService],
 })
 export class AppModule {}

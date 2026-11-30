@@ -1,3 +1,4 @@
+import { InventoryService } from './inventory.service';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
@@ -15,7 +16,7 @@ import { receiver,type IssueDocumentDto } from './billing/contracts';
 export type CheckoutInput=CreateOrderDto & {method:CheckoutMethod;receipt?:IssueDocumentDto};
 @Injectable()
 export class CheckoutService {
-  constructor(private readonly db:PrismaService,private readonly orders:OrdersService,private readonly upstream:UpstreamService,private readonly config:ConfigService,private readonly billing:BillingService){}
+  constructor(private readonly db:PrismaService,private readonly orders:OrdersService,private readonly upstream:UpstreamService,private readonly config:ConfigService,private readonly billing:BillingService,private readonly inventory:InventoryService){}
 
   private async gate(tx:Prisma.TransactionClient,sessionId:string,allowBlocked=false){
     await tx.$executeRaw`INSERT INTO "SessionCheckoutGate" ("sessionId") VALUES (${sessionId}::uuid) ON CONFLICT DO NOTHING`;
@@ -55,6 +56,9 @@ export class CheckoutService {
         const outstanding=await tx.checkout.findFirst({where:{clientGrantId:access.grantId,status:'PENDING',expiresAt:{gt:new Date()}}});
         if(outstanding)throw new ConflictException('Ya tienes una solicitud de pago pendiente. Recupérala o cancélala antes de iniciar otra.');
         if(await tx.order.findUnique({where:{clientGrantId_idempotencyKey:{clientGrantId:access.grantId,idempotencyKey:key}}}))throw new ConflictException('Esta clave ya corresponde a un pedido anterior');
+        await this.inventory.lock(tx,snapshot.items);
+        await this.inventory.check(snapshot.items,tx);
+        if(expiresAt<=new Date())throw new ConflictException('La autorización de compra venció.');
         const row=await tx.checkout.create({data:{id:randomUUID(),clientGrantId:access.grantId,diningSessionId:access.diningSessionId,tableId:access.tableId,tableNumber:access.tableNumber,method:body.method,totalCents:BigInt(snapshot.totalCents),request:input as unknown as Prisma.InputJsonValue,snapshot:snapshot as Prisma.InputJsonValue,requestHash,idempotencyKey:key,expiresAt}});
         await cashierChanged(tx,row.id);return row;
       });return this.result(created);
@@ -86,7 +90,9 @@ export class CheckoutService {
       const current=await tx.checkout.findUniqueOrThrow({where:{id}});
       if(current.status==='PAID')return {row:current,replayed:true};
       if(await tx.sharedCharge.findUnique({where:{id}}))throw new ConflictException('La selección se compartió. Actualiza la cuenta antes de cobrar.');
+      await this.inventory.lock(tx,quote.items);
       if(current.status!=='PENDING'||current.expiresAt<=new Date()||Date.parse(access.expiresAt)<=Date.now())throw new ConflictException('La solicitud de pago ya no está vigente');
+      await this.inventory.consume(tx,quote.items);
       const created=await tx.order.create({data:{id:randomUUID(),clientGrantId:row.clientGrantId,diningSessionId:row.diningSessionId,tableId:row.tableId,tableNumber:row.tableNumber,fulfillment:quote.fulfillment,notes:quote.notes,totalCents:BigInt(quote.totalCents),idempotencyKey:row.idempotencyKey,requestHash:digest({...canonical(input),quoteHash:input.quoteHash}),items:{create:quote.items.map(item=>({...item,id:randomUUID(),unitPriceCents:BigInt(item.unitPriceCents),subtotalCents:BigInt(item.subtotalCents)}))}},include:orderInclude});
       const eventId=randomUUID();
       await tx.outboxEvent.create({data:{id:eventId,orderId:created.id,type:'order.created',payload:{eventId,type:'order.created',version:1,occurredAt:created.createdAt.toISOString(),order:serialize(created)} as Prisma.InputJsonValue}});
