@@ -1,3 +1,8 @@
+## Enlaces del proyecto
+
+- [Abrir la carta de Saborfusión](https://saborfusion-cyan.vercel.app/)
+- [Abrir el panel de Administración](https://saborfusion-cyan.vercel.app/admin)
+
 # Saborfusión Restaurant
 
 Monorepo con carta digital React, API Gateway, Menu Service, Table Service, Order Service, Kitchen Service y Notification Service en NestJS y TypeScript estricto. El frontend consulta categorías y productos a través del Gateway, que se comunica con Menu Service mediante HTTP interno.
