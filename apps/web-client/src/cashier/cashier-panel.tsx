@@ -41,7 +41,11 @@ export default function CashierPanel({token,onExit}:{token:string;onExit:()=>voi
  {tab==='Boletas'&&<CashDocuments revision={snapshot.syncedAt} token={token} onUnauthorized={onExit}/>}
  </>}
  <footer className="cash-footer"><span>Saborfusión Restaurant · Caja</span><span>{snapshot?'Sincronizado '+new Date(snapshot.syncedAt).toLocaleTimeString('es-PE'):'Esperando conexión'} · Pagos de demostración</span></footer></main>
- <Dialog open={selected!==null} onOpenChange={open=>{if(!open)setSelected(null);}}><DialogContent className="cash-dialog"><DialogTitle>Cobrar · Mesa {selected&&number(selected.tableNumber)}</DialogTitle><DialogDescription>Verifica el método y el importe recibido antes de confirmar. Los pagos digitales son simulados.</DialogDescription>{selected&&<Settlement payment={selected} token={token} live={live} onUnauthorized={onExit} onDone={async replayed=>{setSelected(null);setNotice(replayed?'Este pago ya estaba confirmado. No se registró un segundo cobro.':'Pago de demostración confirmado. Cocina recibirá la selección cuando esté totalmente pagada.');await sync();}}/>}</DialogContent></Dialog>
+ <Dialog open={selected!==null} onOpenChange={open=>{if(!open)setSelected(null);}}><DialogContent className="cash-dialog cash-settlement-dialog">
+  <header className="cash-settlement-header">
+   <DialogTitle>Cobrar · Mesa {selected&&number(selected.tableNumber)}</DialogTitle>
+   <DialogDescription>Revisa la selección y el importe antes de confirmar.</DialogDescription>
+  </header>{selected&&<Settlement payment={selected} token={token} live={live} onUnauthorized={onExit} onDone={async replayed=>{setSelected(null);setNotice(replayed?'Este pago ya estaba confirmado. No se registró un segundo cobro.':'Pago de demostración confirmado. Cocina recibirá la selección cuando esté totalmente pagada.');await sync();}}/>}</DialogContent></Dialog>
  </div>;
 }
 function Empty({title,text,icon}:{title:string;text:string;icon?:string}){return <div className="cash-empty">{icon==='cash'?<Coins size={38} strokeWidth={1.3}/>:<UtensilsCrossed size={38} strokeWidth={1.3}/>}<h2>{title}</h2><p>{text}</p></div>;}
@@ -55,9 +59,38 @@ function Settlement({payment,token,live,onDone,onUnauthorized}:{payment:CashPaym
   catch(cause){setError(cause instanceof Error?cause.message:'No se pudo confirmar.');if(cause instanceof BillingError&&cause.status===401)onUnauthorized();if(cause instanceof BillingError&&[400,409].includes(cause.status))intent.current=null;}
   finally{running.current=false;setBusy(false);}
  }
- return <form className="cash-settlement" onSubmit={event=>void submit(event)}><Items items={payment.items}/><p className="cash-settlement-total"><span>Importe por confirmar</span><strong>{billingMoney(payment.totalCents)}</strong></p><fieldset disabled={busy||intent.current!==null}><legend>Método de pago</legend><div className="cash-payment-methods">{cashierPaymentMethods.map(value=><label key={value}><input type="radio" name="settlement-method" checked={method===value} onChange={()=>{setMethod(value);setConfirmed(false);}}/>{methodNames[value]}{value!=='CASH'&&<small>Simulado</small>}</label>)}</div></fieldset>{method==='CASH'&&<><label>Dinero recibido (S/)<input inputMode="decimal" placeholder="0.00" value={received} onChange={e=>setReceived(e.target.value)} disabled={busy||intent.current!==null} required/></label><p className="cash-change"><span>Vuelto</span><strong>{cents!==null&&cents>=total?billingMoney((cents-total).toString()):'—'}</strong></p></>}
- <label className="cash-check"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)} disabled={busy}/><span>{method==='CASH'?'Confirmo haber recibido el efectivo indicado.':'Confirmo registrar este pago digital de demostración.'}</span></label>
- {error&&<p className="cash-message" role="alert">{error} Si la respuesta es incierta, actualiza la caja o reintenta aquí sin volver a recibir dinero.</p>}<button className="cash-primary" disabled={busy||!live||!valid||!confirmed}>{busy?'Confirmando…':intent.current?'Reintentar confirmación':'Confirmar cobro'}</button><p className="cash-demo">Demostración. No se realizan cargos bancarios ni operaciones con billeteras reales.</p></form>;
+ return <form className="cash-settlement" onSubmit={event=>void submit(event)}>
+  <p className="cash-settlement-total">
+   <span>Importe por confirmar</span>
+   <strong>{billingMoney(payment.totalCents)}</strong>
+  </p>
+  <Items items={payment.items}/>
+  <fieldset disabled={busy||intent.current!==null}>
+   <legend>Método de pago</legend>
+   <div className="cash-payment-methods">
+    {cashierPaymentMethods.map(value=><label key={value}>
+     <input type="radio" name="settlement-method" checked={method===value} onChange={()=>{setMethod(value);setConfirmed(false);}}/>
+     <span>{methodNames[value]}{value!=='CASH'&&<small>Simulado</small>}</span>
+    </label>)}
+   </div>
+  </fieldset>
+  {method==='CASH'&&<div className="cash-tender">
+   <label>Dinero recibido (S/)<input inputMode="decimal" placeholder="0.00" value={received} onChange={event=>setReceived(event.target.value)} disabled={busy||intent.current!==null} required/></label>
+   <output className="cash-change">
+    <span>Vuelto</span>
+    <strong>{cents!==null&&cents>=total?billingMoney((cents-total).toString()):'—'}</strong>
+   </output>
+  </div>}
+  <label className="cash-check">
+   <input type="checkbox" checked={confirmed} onChange={event=>setConfirmed(event.target.checked)} disabled={busy}/>
+   <span>{method==='CASH'?'Confirmo haber recibido el efectivo indicado.':'Confirmo registrar este pago digital de demostración.'}</span>
+  </label>
+  {error&&<p className="cash-message" role="alert">{error} Si la respuesta es incierta, actualiza la caja o reintenta aquí sin volver a recibir dinero.</p>}
+  <footer className="cash-settlement-footer">
+   <button className="cash-primary" disabled={busy||!live||!valid||!confirmed}>{busy?'Confirmando…':intent.current?'Reintentar confirmación':'Confirmar cobro'}</button>
+   <p className="cash-demo">Demostración. No se realizan cargos bancarios ni operaciones con billeteras reales.</p>
+  </footer>
+ </form>;
 }
 function CashDocuments({token,onUnauthorized,revision}:{token:string;onUnauthorized:()=>void;revision:string}){
  const [rows,setRows]=useState<DocumentSummary[]>([]),[detail,setDetail]=useState<DocumentDetail|null>(null),[error,setError]=useState(''),[loading,setLoading]=useState(true),[q,setQ]=useState(''),[kind,setKind]=useState('BOLETA'),[status,setStatus]=useState(''),[from,setFrom]=useState(''),[to,setTo]=useState(''),[page,setPage]=useState(1),[pages,setPages]=useState(0),[filters,setFilters]=useState('kind=BOLETA');
