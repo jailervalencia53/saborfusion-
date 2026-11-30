@@ -9,6 +9,10 @@ function storage() {
   return { getItem: (key: string) => entries.get(key) ?? null, setItem: (key: string, value: string) => { entries.set(key, value); } };
 }
 const add = (state = emptyCart(), change: Partial<Product> = {}) => cartReducer(state, { type: 'add', product: product(change) });
+it('conserva miniatura al recuperar y actualiza la imagen aunque no cambie el precio',()=>{
+ const photo='/images/platos/lomo-saltado.png',store=storage();const state=add(emptyCart(),{imageUrl:photo});persistCart(store,state);expect(restoreCart(store).items[0]?.imageUrl).toBe(photo);
+ const changed=cartReducer(state,{type:'sync',results:[{id:'product-1',product:product({imageUrl:'/api/media/11111111-1111-4111-8111-111111111111.webp'})}]});expect(changed.items[0]?.imageUrl).not.toBe(photo);
+});
 
 describe('Importes PEN enteros', () => {
   it('convierte decimales de una o dos cifras sin redondeos binarios', () => {

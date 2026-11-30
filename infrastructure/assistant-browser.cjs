@@ -1,0 +1,17 @@
+// Read-only UI verification using real catalog and the real assistant backend with Ollama disabled.
+const {chromium,expect}=require('@playwright/test'),path=require('node:path'),fs=require('node:fs'),assert=require('node:assert/strict');
+require('reflect-metadata');
+async function main(){
+ const {ConfigService}=require('@nestjs/config'),{AssistantService}=require('../apps/api-gateway/dist/assistant/assistant.service'),{MenuHttpService}=require('../apps/api-gateway/dist/menu/menu-http.service');
+ const config=new ConfigService({MENU_SERVICE_URL:'http://127.0.0.1:3001',MENU_HTTP_TIMEOUT_MS:3000,ASSISTANT_PROVIDER:'catalog'}),assistant=new AssistantService(new MenuHttpService(config),config,{select:async()=>{throw Error('Must not call Ollama in fallback check');}});
+ const browser=await chromium.launch({channel:'msedge'}),output=path.resolve(__dirname,'../.cache/assistant');fs.mkdirSync(output,{recursive:true});
+ try{for(const width of [1440,390]){const context=await browser.newContext({viewport:{width,height:900},reducedMotion:'reduce'}),page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));let calls=0;
+ await page.route('**/api/assistant/chat',async route=>{calls++;assert.equal(route.request().headers().authorization,undefined);const body=route.request().postDataJSON(),answer=await assistant.chat(body.message,body.history);assert.ok(answer.budgetCents===null||answer.totalCents<=answer.budgetCents);return route.fulfill({json:answer});});
+ await page.goto('http://127.0.0.1:5173');assert.equal(calls,0);await expect(page.getByRole('dialog')).toHaveCount(0);await page.getByRole('button',{name:'Asistente Saborfusión',exact:true}).click();await page.getByLabel('Tu pregunta gastronómica').fill('Tengo S/ 30');await page.getByRole('button',{name:'Enviar pregunta',exact:true}).click();await expect(page.locator('.assistant-product')).toHaveCount(1);await expect(page.getByText('Sugerencia de la carta · Modo básico')).toBeVisible();
+ assert.ok(await page.getByRole('dialog').evaluate(el=>el.scrollWidth<=el.clientWidth+1));assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));const image=page.locator('.assistant-product img').first();await expect.poll(()=>image.evaluate(el=>el.complete&&el.naturalWidth>0)).toBe(true);
+ await page.screenshot({path:path.join(output,'chat-'+width+'.png')});await page.locator('.assistant-product-actions .button-primary').click();await expect(page.locator('.assistant-compose .cart-feedback')).toContainText('añadido al carrito');const rows=JSON.parse(await page.evaluate(()=>localStorage.getItem('saborfusion.cart.v1'))).items;assert.equal(rows.length,1);assert.equal(rows[0].quantity,1);
+ await page.getByRole('button',{name:/^Ver /}).click();await expect(page.locator('.product-dialog')).toBeVisible();await page.keyboard.press('Escape');await page.getByRole('button',{name:'Asistente Saborfusión',exact:true}).click();await page.getByRole('button',{name:'Bebidas',exact:true}).click();await expect(page.getByText('Por ahora no hay bebidas disponibles registradas en la carta. Puedo ayudarte a elegir platos o postres reales.')).toBeVisible();assert.deepEqual(errors,[]);await context.close();}
+ console.log('OK: asistente en escritorio/móvil, catálogo real, presupuesto, imagen, detalle, agregado explícito revalidado y bebidas ausentes. Modo de respaldo; sin crear pedidos, pagos ni sesiones.');
+ }finally{await browser.close();}
+}
+main().catch(e=>{console.error(e.stack);process.exitCode=1;});

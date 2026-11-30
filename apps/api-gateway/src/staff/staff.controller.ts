@@ -12,16 +12,27 @@ export class StaffHttpService {
 @Controller('staff')
 export class StaffProxyController {
   constructor(private readonly http: StaffHttpService) {}
+  @Delete('notifications/:id') @Header('Cache-Control','no-store') archive(@Param('id',new ParseUUIDPipe()) id:string,@Headers('authorization') auth?:string){return this.http.request('DELETE','/staff/notifications/'+id,auth);}
   @Post('auth/session') @Header('Cache-Control','no-store')
   login(@Body() body:unknown) { return this.http.request('POST','/staff/auth/session',undefined,body); }
   @Delete('auth/session') @HttpCode(204)
   logout(@Headers('authorization') auth?:string) { return this.http.request('DELETE','/staff/auth/session',auth); }
   @Get('tables') @Header('Cache-Control','no-store')
   tables(@Headers('authorization') auth?:string) { return this.http.request('GET','/staff/tables',auth); }
+  @Post('tables/:id/sessions') @Header('Cache-Control','no-store')
+  open(@Param('id',new ParseUUIDPipe()) id:string,@Body() body:unknown,@Headers('authorization') auth?:string){return this.http.request('POST',`/staff/tables/${id}/sessions`,auth,body);}
+  @Post('tables/:id/sessions/:sessionId/close') @HttpCode(200) @Header('Cache-Control','no-store')
+  close(@Param('id',new ParseUUIDPipe()) id:string,@Param('sessionId',new ParseUUIDPipe()) sessionId:string,@Headers('authorization') auth?:string){return this.http.request('POST',`/staff/tables/${id}/sessions/${sessionId}/close`,auth);}
+  @Patch('tables/:id/sessions/:sessionId/guests') @Header('Cache-Control','no-store')
+  guests(@Param('id',new ParseUUIDPipe()) id:string,@Param('sessionId',new ParseUUIDPipe()) sessionId:string,@Body() body:unknown,@Headers('authorization') auth?:string){return this.http.request('PATCH',`/staff/tables/${id}/sessions/${sessionId}/guests`,auth,body);}
   @Get('notifications') @Header('Cache-Control','no-store')
   notifications(@Headers('authorization') auth?:string, @Query('before') before?:string) {
     return this.http.request('GET','/staff/notifications' + (before ? '?before=' + encodeURIComponent(before) : ''),auth);
   }
+  @Get('tables/:id/checkouts') @Header('Cache-Control','no-store')
+  checkouts(@Param('id',new ParseUUIDPipe()) id:string,@Headers('authorization') auth?:string,@Query('after') after?:string){return this.http.request('GET',`/staff/tables/${id}/checkouts`+(after?'?after='+encodeURIComponent(after):''),auth);}
+  @Post('checkouts/:id/confirm-cash') @HttpCode(200) @Header('Cache-Control','no-store')
+  cash(@Param('id',new ParseUUIDPipe()) id:string,@Body() body:unknown,@Headers('authorization') auth?:string){return this.http.request('POST',`/staff/checkouts/${id}/confirm-cash`,auth,body);}
   @Get('tables/:id/orders') @Header('Cache-Control','no-store')
   orders(@Param('id',new ParseUUIDPipe()) id:string,@Headers('authorization') auth?:string,@Query('after') after?:string) {
     return this.http.request('GET','/staff/tables/' + id + '/orders' + (after ? '?after=' + encodeURIComponent(after) : ''),auth);

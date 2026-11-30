@@ -24,6 +24,8 @@ export class OutboxService implements OnModuleInit,OnModuleDestroy {
       await this.channel.bindQueue('order.created','saborfusion.orders','order.created');
       await this.channel.assertQueue('staff.order.ready',{durable:true});
       await this.channel.bindQueue('staff.order.ready','saborfusion.orders','order.ready');
+      await this.channel.assertQueue('customer.order.tracking',{durable:true});
+      await this.channel.bindQueue('customer.order.tracking','saborfusion.orders','order.tracking.changed');
       this.connected=true;
     }
     const channel=this.channel;

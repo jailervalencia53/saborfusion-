@@ -1,3 +1,4 @@
+import { RatingBadge } from '@/feedback/reviews';
 import { useCallback, useEffect } from 'react';
 import { Clock3, Utensils } from 'lucide-react';
 import { getProduct, formatPrice } from '@/lib/api';
@@ -25,13 +26,13 @@ export function ProductDetail({ id, categoryName }: { id: string; categoryName?:
     <ProductImage src={product.imageUrl} name={product.name} large />
     <div className="detail-body">
       <span className="eyebrow">{categoryName || 'Nuestra cocina'}</span>
-      <DialogTitle>{product.name}</DialogTitle>
+      <DialogTitle>{product.name}</DialogTitle><RatingBadge id={product.id} showIcon={false}/>
       <DialogDescription>{product.description}</DialogDescription>
       <div className="detail-facts"><span><Clock3 size={18} aria-hidden="true" /> {product.preparationMinutes} min aprox.</span><span><Utensils size={18} aria-hidden="true" /> {product.available ? 'Disponible' : 'No disponible'}</span></div>
       <div className="detail-price"><strong>{formatPrice(product.price)}</strong><span>Precio en soles · PEN</span></div>
       <Button disabled={!product.available || cart.addingIds.includes(product.id)} className="detail-add" onClick={() => void cart.add(product)}>{cart.addingIds.includes(product.id) ? 'Verificando…' : product.available ? 'Agregar al carrito' : 'No disponible'}</Button>
       <CartFeedback />
-      <p className="detail-disclaimer">Tu selección se guarda temporalmente en este navegador. El envío a cocina estará disponible en la próxima fase.</p>
+      <p className="detail-disclaimer">Tu selección se guarda temporalmente en este navegador. El pedido se envía a cocina después de confirmar su pago.</p>
     </div>
   </div>;
 }

@@ -34,5 +34,7 @@ export class StaffSocket implements OnGatewayInit, OnModuleDestroy {
 
   ready(event: ReadyEvent) { this.server?.to('staff:waiter').emit('staff.ready', event); }
   delivered(id: string) { this.server?.to('staff:waiter').emit('staff.delivered', {id}); }
+  tableChanged(id:string){this.server?.to('staff:waiter').emit('staff.tables-changed',{tableId:id});}
+  attention(event:{eventId:string;id:string;version:number}){this.server?.to('staff:waiter').emit('staff.attention.changed',event);}
   onModuleDestroy() { this.auth.events.off('logout', this.revoke); }
 }

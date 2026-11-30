@@ -64,7 +64,7 @@ export async function getCategories(signal: AbortSignal): Promise<Category[]> {
   return data.filter(category => category.active);
 }
 export async function getProducts(query: MenuQuery, signal: AbortSignal): Promise<Page<Product>> {
-  const params = new URLSearchParams({ page: String(query.page), limit: '6' });
+  const params = new URLSearchParams({ page: String(query.page), limit: '8' });
   if (query.q) params.set('q', query.q);
   if (query.categoryId) params.set('categoryId', query.categoryId);
   return parsePage(await get('/products?' + params, signal), isProduct);

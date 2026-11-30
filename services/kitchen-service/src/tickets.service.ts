@@ -6,6 +6,7 @@ import { OrderClient,OrderConflict } from './order-client';
 import { TableSessionsClient } from './table-sessions-client';
 import { PermanentEventError,projection,type OrderSnapshot } from './contracts';
 import type { Prisma } from './generated/prisma/client';
+import { randomUUID } from 'node:crypto';
 @Injectable()
 export class TicketsService implements OnModuleInit,OnModuleDestroy {
  private closedSessionTickets = new Set<string>();
@@ -18,7 +19,8 @@ export class TicketsService implements OnModuleInit,OnModuleDestroy {
   const changed=await this.db.$transaction(async tx=>{
    if(eventId){const inbox=await tx.inboxEvent.findUnique({where:{id:eventId}});if(inbox){if(inbox.orderId!==order.id)throw new PermanentEventError('Event identity collision');return false;}}
    const existing=await tx.kitchenTicket.findUnique({where:{id:order.id}});
-   await tx.kitchenTicket.upsert({where:{id:order.id},create:data,update:{}});
+   const saved=await tx.kitchenTicket.upsert({where:{id:order.id},create:{...data,receivedAt:new Date()},update:{}});
+   if(!existing&&saved.receivedAt)await tx.receiptOutbox.createMany({data:[{id:randomUUID(),orderId:order.id,occurredAt:saved.receivedAt}],skipDuplicates:true});
    const updated=await tx.kitchenTicket.updateMany({where:{id:order.id,orderVersion:{lt:order.version}},data});
    if(eventId){await tx.inboxEvent.createMany({data:[{id:eventId,orderId:order.id}],skipDuplicates:true});const inbox=await tx.inboxEvent.findUniqueOrThrow({where:{id:eventId}});if(inbox.orderId!==order.id)throw new PermanentEventError('Event identity collision');}
    return !existing||updated.count>0;

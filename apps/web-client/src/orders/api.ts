@@ -1,9 +1,18 @@
+import type {ReceiptInput} from '@/billing/receipt-fields';
 import { baseUrl } from '@/lib/api';
 export interface OrderLine {productId:string;name:string;quantity:number;notes:string;unitPriceCents:number;subtotalCents:number}
 export interface Quote {quoteHash:string;grantId:string;tableNumber:number;fulfillment:'DINE_IN'|'TAKEAWAY';expiresAt:string;items:OrderLine[];totalCents:number}
 export interface Order extends Omit<Quote,'quoteHash'|'grantId'|'expiresAt'> {id:string;status:string;createdAt:string}
-export interface OrderInput {fulfillment:'DINE_IN'|'TAKEAWAY';items:{productId:string;quantity:number;notes:string}[];quoteHash:string}
-export interface PendingOrder {key:string;grantId:string;body:OrderInput}
+export interface OrderInput {receipt?:ReceiptInput;fulfillment:'DINE_IN'|'TAKEAWAY';items:{productId:string;quantity:number;notes:string}[];quoteHash:string}
+export type PaymentMethod='DEMO_DIGITAL'|'CASH';
+export interface PendingOrder {key:string;grantId:string;body:OrderInput;method?:PaymentMethod;checkoutId?:string}
+export interface PaymentRequest {id:string;clientGrantId:string;idempotencyKey:string;diningSessionId:string;method:PaymentMethod;status:'PENDING'|'PAID'|'CANCELLED'|'EXPIRED';isDemo:true;totalCents:number;expiresAt:string;tableNumber:number;snapshot:Quote;receivedCents:number|null;changeCents:number|null}
+export interface PaymentResult {checkout:PaymentRequest;order:Order|null;replayed:boolean;shared?:{id:string;status:string}}
+export function validPayment(value:unknown,intent:PendingOrder):value is PaymentResult{
+  if(!value||typeof value!=='object')return false;
+  const result=value as PaymentResult;const payment=result.checkout;
+  return Boolean(payment&&uuid.test(payment.id)&&payment.clientGrantId===intent.grantId&&payment.idempotencyKey===intent.key&&payment.method===intent.method&&payment.isDemo===true&&['PENDING','PAID','CANCELLED','EXPIRED'].includes(payment.status)&&Number.isSafeInteger(payment.totalCents)&&payment.totalCents>0&&payment.snapshot?.totalCents===payment.totalCents&&(payment.status==='PAID'?validReceipt(result.order,intent):result.order===null));
+}
 export class OrderError extends Error {constructor(message:string,readonly status:number,readonly code?:string){super(message);}}
 export async function orderRequest<T>(path:string,token:string,body?:unknown,key?:string):Promise<T>{
   let response:Response;
@@ -30,7 +39,9 @@ export function loadPending():PendingOrder|null{
   try{
     const raw=sessionStorage.getItem(STORAGE);if(!raw)return null;const value=JSON.parse(raw) as PendingOrder;
     if(!value||!uuid.test(value.key)||!uuid.test(value.grantId)||!value.body||!['DINE_IN','TAKEAWAY'].includes(value.body.fulfillment)||!/^[0-9a-f]{64}$/.test(value.body.quoteHash)||!Array.isArray(value.body.items)||!value.body.items.length||value.body.items.length>50||new Set(value.body.items.map(item=>item.productId)).size!==value.body.items.length||!value.body.items.every(item=>uuid.test(item.productId)&&Number.isInteger(item.quantity)&&item.quantity>=1&&item.quantity<=99&&typeof item.notes==='string'&&item.notes.length<=300))return null;
-    return {key:value.key,grantId:value.grantId,body:{fulfillment:value.body.fulfillment,quoteHash:value.body.quoteHash,items:value.body.items.map(({productId,quantity,notes})=>({productId,quantity,notes}))}};
+    if(value.body.receipt&&(!['BOLETA','FACTURA'].includes(value.body.receipt.kind)||Object.entries(value.body.receipt).some(([k,v])=>!['kind','name','dni','ruc','businessName','address'].includes(k)||typeof v!=='string'||v.length>250)))return null;
+    if(value.method!==undefined&&!['DEMO_DIGITAL','CASH'].includes(value.method)||value.checkoutId!==undefined&&!uuid.test(value.checkoutId))return null;
+    return {key:value.key,grantId:value.grantId,...(value.method?{method:value.method}:{}),...(value.checkoutId?{checkoutId:value.checkoutId}:{}),body:{...(value.body.receipt?{receipt:value.body.receipt}:{}),fulfillment:value.body.fulfillment,quoteHash:value.body.quoteHash,items:value.body.items.map(({productId,quantity,notes})=>({productId,quantity,notes}))}};
   }catch{return null;}
 }
 export function savePending(pending:PendingOrder){sessionStorage.setItem(STORAGE,JSON.stringify(pending));}

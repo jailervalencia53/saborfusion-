@@ -1,0 +1,55 @@
+import { render,screen,waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach,afterEach,expect,it,vi } from 'vitest';
+import { CustomerDocumentContent,CustomerDocuments } from './documents';
+import { billingMoney } from './api';
+const id='11111111-1111-4111-8111-111111111111',documentId='22222222-2222-4222-8222-222222222222',token='a'.repeat(64);
+vi.mock('@/dining/dining-context',()=>({useDining:()=>({customer:{token:'a'.repeat(64)}})}));
+const summary={id:documentId,kind:'BOLETA',label:'DEMO-BOLETA-00000001',status:'ISSUED',tableNumber:10,issuedAt:new Date().toISOString(),totalCents:'3030',paidCents:'3030',balanceCents:'0'};
+const detail={...summary,snapshot:{version:1,isDemo:true,receiver:null,orders:[{id,status:'PENDING',createdAt:new Date().toISOString()}],lines:[{orderId:id,source:'ORDER',name:'Plato de prueba',quantity:3,notes:'Sin sal',unitPriceCents:'1010',subtotalCents:'3030'}],payments:[{method:'DEMO_DIGITAL',amountCents:'3030',paidAt:new Date().toISOString()}],notes:['Sin desglose de IGV.'],legacyUnverifiedCents:'0'}};
+let issued=false,networkFailure=false;let fetchMock:ReturnType<typeof vi.fn<typeof fetch>>;
+beforeEach(()=>{issued=false;networkFailure=false;fetchMock=vi.fn<typeof fetch>(async(path,init)=>{if(init?.method==='POST'){if(networkFailure){networkFailure=false;throw Error('offline');}issued=true;return Response.json(summary);}if(String(path).startsWith('/api/documents/'))return Response.json(detail);return Response.json({data:issued?[summary]:[],options:{dniRequired:false,dniThresholdCents:'0',facturaAddressRequired:false},expiresAt:new Date(Date.now()+600000).toISOString()});});vi.stubGlobal('fetch',fetchMock);});
+afterEach(()=>vi.unstubAllGlobals());
+it('la consulta sin boleta no inventa un documento y permite completar sus datos sin otra ventana',async()=>{
+ render(<CustomerDocuments orderId={id}/>);
+ await userEvent.click(screen.getByRole('button',{name:'Mi comprobante'}));
+ expect(await screen.findByText('Tu boleta aún no ha sido emitida.')).toBeVisible();
+ expect(screen.queryByRole('button',{name:'Emitir documento de demostración'})).not.toBeInTheDocument();
+ expect(fetchMock.mock.calls.some(([,init])=>init?.method==='POST')).toBe(false);
+ await userEvent.click(screen.getByRole('button',{name:'Completar datos de mi boleta'}));
+ expect(screen.getByRole('button',{name:'Emitir documento de demostración'})).toBeVisible();
+ expect(screen.getAllByRole('dialog')).toHaveLength(1);
+ await userEvent.click(screen.getByRole('button',{name:/^Cerrar$/}));
+ expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});
+it('en pagos compartidos consulta solo comprobantes de pagos propios confirmados',async()=>{
+ const foreign='33333333-3333-4333-8333-333333333333';
+ fetchMock.mockImplementation(async(path)=>{
+  if(path==='/api/account')return Response.json({parts:[{id,owned:true,status:'PAID',amountCents:'3030'},{id:foreign,owned:false,status:'PAID',amountCents:'5050'},{id:'pending',owned:true,status:'RESERVED',amountCents:'1000'}]});
+  if(path==='/api/documents/'+documentId)return Response.json(detail);
+  if(path==='/api/account/parts/'+id+'/documents')return Response.json({data:[summary],options:{dniRequired:false,dniThresholdCents:'0',facturaAddressRequired:false},expiresAt:new Date(Date.now()+600000).toISOString()});
+  throw Error('Consulta no autorizada: '+String(path));
+ });
+ render(<CustomerDocuments orderId={foreign} shared/>);
+ await userEvent.click(screen.getByRole('button',{name:'Mi comprobante'}));
+ expect(await screen.findByText(summary.label)).toBeVisible();
+ expect(fetchMock.mock.calls.some(([path])=>String(path).includes(foreign)||String(path).includes('pending'))).toBe(false);
+ expect(fetchMock.mock.calls.every(([,init])=>init?.method!=='POST')).toBe(true);
+});
+it('abre directamente la boleta existente sin crear otra y conserva DNI privado',async()=>{
+ issued=true;
+ fetchMock.mockImplementation(async(path)=>String(path).startsWith('/api/documents/')?Response.json({...detail,snapshot:{...detail.snapshot,receiver:{name:'Cliente de prueba',dni:'12345678'}}}):Response.json({data:[summary],options:{dniRequired:false,dniThresholdCents:'0',facturaAddressRequired:false},expiresAt:new Date(Date.now()+600000).toISOString()}));
+ render(<CustomerDocumentContent orderId={id} token={token} paid/>);
+ expect(await screen.findByText(summary.label)).toBeVisible();
+ expect(screen.getByText('12345678')).toBeVisible();
+ expect(screen.getByRole('button',{name:'Imprimir'})).toBeVisible();
+ expect(screen.queryByRole('button',{name:'Ver documento'})).not.toBeInTheDocument();
+ expect(fetchMock.mock.calls.some(([,init])=>init?.method==='POST')).toBe(false);
+ const call=fetchMock.mock.calls.find(([path])=>String(path)==='/api/documents/'+documentId)!;
+ expect(new Headers(call[1]?.headers).get('Authorization')).toBe('Bearer '+token);
+});
+it('importes del documento usan enteros incluso fuera de precisión binaria segura',()=>{expect(billingMoney('3030')).toBe('S/ 30.30');expect(billingMoney('9007199254740993')).toMatch(/\.93$/);expect(()=>billingMoney('30.30')).toThrow();});
+it('emite boleta opcional sin DNI, con autorización privada e idempotencia, sin enviar precios',async()=>{const user=userEvent.setup();render(<CustomerDocumentContent orderId={id} token={token} paid/>);await screen.findByRole('button',{name:'Emitir documento de demostración'});await user.click(screen.getByRole('button',{name:'Emitir documento de demostración'}));expect(await screen.findByRole('heading',{name:'Boleta de demostración'})).toBeVisible();const posted=fetchMock.mock.calls.find(([,init])=>init?.method==='POST')!;expect(JSON.parse(String(posted[1]?.body))).toEqual({kind:'BOLETA'});const headers=new Headers(posted[1]?.headers);expect(headers.get('Authorization')).toBe('Bearer '+token);expect(headers.get('Idempotency-Key')).toMatch(/^[a-f0-9-]{36}$/);expect(String(posted[0])).not.toContain(token);expect(screen.getAllByText(/SIN VALIDEZ TRIBUTARIA/).length).toBeGreaterThan(0);});
+it('factura requiere formato RUC y razón social antes de enviar',async()=>{const user=userEvent.setup();render(<CustomerDocumentContent orderId={id} token={token} paid/>);await screen.findByRole('button',{name:'Emitir documento de demostración'});await user.click(screen.getByLabelText('Factura de demostración'));await user.type(screen.getByLabelText('RUC del cliente'),'123');await user.type(screen.getByLabelText('Razón social'),'Empresa de prueba');await user.click(screen.getByRole('button',{name:'Emitir documento de demostración'}));expect(fetchMock.mock.calls.some(([,init])=>init?.method==='POST')).toBe(false);await user.clear(screen.getByLabelText('RUC del cliente'));await user.type(screen.getByLabelText('RUC del cliente'),'20999999999');await user.click(screen.getByRole('button',{name:'Emitir documento de demostración'}));await waitFor(()=>expect(fetchMock.mock.calls.some(([,init])=>init?.method==='POST')).toBe(true));const posted=fetchMock.mock.calls.find(([,init])=>init?.method==='POST')!;expect(JSON.parse(String(posted[1]?.body))).toEqual({kind:'FACTURA',ruc:'20999999999',businessName:'Empresa de prueba'});});
+it('recupera un error de red con la misma clave y el mismo destinatario',async()=>{const user=userEvent.setup();networkFailure=true;render(<CustomerDocumentContent orderId={id} token={token} paid/>);await user.click(await screen.findByRole('button',{name:'Emitir documento de demostración'}));expect(await screen.findByRole('alert')).toHaveTextContent('evita duplicarla');expect(screen.getByLabelText('Boleta de demostración')).toBeDisabled();await user.click(screen.getByRole('button',{name:'Reintentar la misma emisión'}));await screen.findByRole('heading',{name:'Boleta de demostración'});const calls=fetchMock.mock.calls.filter(([,init])=>init?.method==='POST');expect(calls).toHaveLength(2);expect(new Headers(calls[0]![1]?.headers).get('Idempotency-Key')).toBe(new Headers(calls[1]![1]?.headers).get('Idempotency-Key'));expect(calls[0]![1]?.body).toBe(calls[1]![1]?.body);});
+it('un pedido anterior sin pago confirmado no habilita emisión',async()=>{render(<CustomerDocumentContent orderId={id} token={token} paid={false}/>);expect(await screen.findByText(/no tiene un pago confirmado/)).toBeVisible();expect(screen.queryByRole('button',{name:'Emitir documento de demostración'})).not.toBeInTheDocument();});

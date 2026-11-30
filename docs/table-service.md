@@ -1,6 +1,6 @@
 # Table Service: mesas, sesiones y QR
 
-No se crean pedidos ni se envían a cocina. El servidor devuelve `orderingEnabled:false` y Confirmar pedido permanece deshabilitado, con o sin QR.
+El QR identifica la mesa. `resolve` conserva su contrato de lectura con `orderingEnabled:false`; un segundo endpoint vincula una credencial privada de cliente a la visita abierta por el mozo. Esa credencial permite revisar selecciones y pagar antes de crear pedidos. El panel actual es el [panel único del mozo](staff-service.md). Ver [QR y pagos](qr-payments.md).
 
 ## Inicio
 
@@ -43,7 +43,9 @@ El generador incorpora variables y secretos nuevos sin reemplazar valores existe
 
 El seed usa el número como clave y `upsert` con actualización vacía: no duplica ni sobrescribe capacidad, estado, QR ni mesas previas. Genera UUID con `crypto.randomUUID()`.
 
-Abrir **http://127.0.0.1:5173/admin/tables** e introducir la clave `TABLE_ADMIN_API_KEY` del `.env` local. La clave permanece solo en memoria de la página. El panel permite crear mesas, cambiar capacidad, activar/desactivar, marcar fuera de servicio, generar/reemplazar/revocar QR y abrir/cerrar sesiones. No implementa usuarios avanzados.
+Abrir **http://127.0.0.1:5173/mozo** con `STAFF_ACCESS_KEY`: permite abrir visitas indicando personas, consultar pedidos, entregar y cerrar visitas sin pendientes. `/admin/tables` conduce a ese mismo panel. Las operaciones de creación/configuración de mesas y QR quedan disponibles solo mediante la API técnica administrativa con `TABLE_ADMIN_API_KEY`; ya no hay formulario administrativo en el navegador.
+
+`DiningSession.guestCount` es nullable para preservar sesiones anteriores. La migración `202611290001_session_guests` añade el campo y una restricción SQL de 1 a 30 personas. La apertura del mozo valida además la capacidad real bajo bloqueo de fila. Las rutas internas de escritura usan `TABLE_WAITER_SERVICE_KEY`, distinta de la clave de lectura `TABLE_STAFF_SERVICE_KEY`.
 
 `Table` guarda id, número, capacidad, estado `AVAILABLE/OCCUPIED/OUT_OF_SERVICE`, activo, hash QR y fechas. `DiningSession` guarda id, mesa, estado `OPEN/CLOSED/EXPIRED`, apertura, cierre y vencimiento. El índice SQL parcial impide más de una sesión abierta por mesa. Las operaciones usan transacción y bloqueo de la fila de mesa para evitar carreras. Preservar ese índice en futuras migraciones.
 
@@ -95,7 +97,7 @@ La respuesta válida contiene únicamente número/etiqueta/capacidad, estado de 
 
 Un QR estático **no demuestra presencia física**, identidad ni derecho a ordenar. Una fotografía de un QR válido permite consultar esa identificación pública. Los parámetros `table`, `tableId` y `sessionId` no conceden control: no se usan para resolver y el DTO rechaza campos extra. Los IDs no son credenciales y el token QR tampoco sirve como Bearer administrativo.
 
-La [fase de Order Service](order-service.md) incorpora credenciales de cliente aleatorias, con hash, vencimiento, revocación y modalidad vinculadas a una sesión abierta. El personal las emite con autenticación administrativa. El QR continúa siendo solo identificación pública (`orderingEnabled:false`); no concede esa credencial. Order verifica acceso mediante HTTP interno autenticado con TABLE_ORDER_SERVICE_KEY. Para crear exige OPEN y mesa activa; para recuperar un pedido ya creado permite sesión cerrada si la credencial sigue vigente. No se comparten tablas entre bases.
+Las credenciales de cliente se vinculan a una visita abierta, con hash, vencimiento, revocación y modalidad. El flujo QR usa `POST /api/tables/customer-session`, con `{qrToken,clientToken}` generado por Web Crypto; Table valida QR vigente, mesa activa y visita abierta. Repetir con la misma credencial conserva el cliente. `sourceQrHash` invalida ese acceso al revocar/reemplazar el QR. El mecanismo técnico administrativo anterior se conserva para acceso asistido. Order verifica acceso por HTTP interno con TABLE_ORDER_SERVICE_KEY, incluyendo validación por grantId antes de registrar efectivo. Para crear exige OPEN y mesa activa; para leer permite sesión cerrada mientras la credencial siga vigente. No se comparten tablas entre bases. El QR copiado no acredita presencia física: ver los controles pendientes en la guía de pagos.
 
 ## Verificación
 

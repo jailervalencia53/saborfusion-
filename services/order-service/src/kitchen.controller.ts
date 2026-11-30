@@ -5,6 +5,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 interface Request {headers:{authorization?:string};ip?:string}
 import { PrismaService } from './prisma.service';
 import { orderInclude, recordReady, serialize } from './orders.service';
+import { recordTrackingChange } from './tracking-event';
 @Injectable()
 export class KitchenInternalGuard implements CanActivate {
   constructor(private readonly config:ConfigService){}
@@ -38,6 +39,7 @@ export class KitchenOrdersController {
       // Starting preparation also accepts a pending order, atomically in its owning database.
       const updated = await tx.order.update({where:{id},data:{status:body.status,version:{increment:1}},include:orderInclude});
       if (updated.status === 'READY') await recordReady(tx, updated);
+      await recordTrackingChange(tx,updated);
       return serialize(updated);
     });
   }

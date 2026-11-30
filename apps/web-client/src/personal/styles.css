@@ -1,0 +1,51 @@
+/* Same espresso, ivory and soft gold palette as the digital menu. */
+.personal-access {--personal-ink:#15110f;--personal-surface:#211b17;--personal-gold:#d4b67b;--personal-cream:#f2e9da;--personal-muted:#bdafa0;position:relative;isolation:isolate;display:flex;flex-direction:column;align-items:center;min-height:100dvh;padding:2.5rem 1.5rem 1.25rem;background:var(--personal-ink);color:var(--personal-cream);font-family:'DM Sans',sans-serif;color-scheme:dark}
+.personal-photo {position:absolute;inset:0;z-index:-2;width:100%;height:100%;object-fit:cover;object-position:center}
+.personal-access::before {content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,#15110fc9,#15110fb8 40%,#15110fe6)}
+.personal-editorial {display:flex;flex-direction:column;align-items:center;width:100%;text-align:center}
+.personal-brand {display:flex;align-items:center;gap:.8rem;width:fit-content;color:inherit;text-decoration:none}
+.personal-brand .brand-emblem {position:relative;overflow:hidden;display:block;width:54px;height:54px;border-radius:50%;background:#fffaf0;flex-shrink:0;border:1px solid #d4b67b55}
+.personal-brand .brand-emblem img {position:absolute;width:187px;max-width:none;height:auto;left:-67px;top:-14px}
+.personal-brand .brand-wordmark {font:500 1.9rem/1 'Cormorant Garamond',Georgia,serif;text-align:left}
+.personal-brand small {display:block;margin-top:.45rem;color:var(--personal-gold);font:400 .52rem/1.4 'DM Sans',sans-serif;letter-spacing:.36em;text-transform:uppercase}
+.personal-intro {padding:2.1rem 0 .8rem}
+.personal-eyebrow {display:block;color:var(--personal-gold);font-size:.59rem;letter-spacing:.2em;font-weight:500;line-height:1.8}
+.personal-intro h1 {font:500 clamp(3.5rem,6.2vw,6rem)/1.05 'Cormorant Garamond',Georgia,serif;letter-spacing:-.035em;margin:.7rem 0 .8rem}
+.personal-intro h1 em {color:var(--personal-gold);font-weight:500}
+.personal-intro p {font-size:.8rem;line-height:1.8;color:var(--personal-cream)}
+.personal-signature {font-size:.5rem;letter-spacing:.2em;color:var(--personal-gold);line-height:1.8}
+.personal-entry {width:min(100%,730px);min-width:0;margin-top:1.8rem;text-align:center}
+.personal-form-wrap {width:100%;padding:1.6rem 2rem 1.3rem;border:1px solid #d4b67b33;border-radius:26px;background:#15110fd9;box-shadow:0 18px 70px #00000030;backdrop-filter:blur(14px)}
+.personal-entry h2 {font:500 2.3rem/1.1 'Cormorant Garamond',Georgia,serif;letter-spacing:-.025em;margin:.35rem 0 .55rem}
+.personal-instructions {font-size:.75rem;line-height:1.8;color:var(--personal-muted);margin:0 0 1.2rem}
+.personal-roles {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.85rem;border:0;padding:0;margin:0 0 1.25rem;min-width:0}
+.personal-roles legend {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.personal-role {position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.5rem;min-height:125px;padding:1rem .4rem;border:1px solid #d4b67b33;border-radius:17px;background:#211b1799;cursor:pointer;text-align:center;transition:background .2s,border-color .2s,transform .2s}
+.personal-role input {position:absolute;width:1px;height:1px;opacity:0}
+.personal-role svg {color:var(--personal-gold)}
+.personal-role strong {font:500 1.55rem/1.15 'Cormorant Garamond',Georgia,serif;color:var(--personal-cream)}
+.personal-role small {font-size:.61rem;color:var(--personal-muted);line-height:1.6}
+.personal-role.selected {background:#35291de6;border-color:var(--personal-gold);box-shadow:inset 0 0 0 1px #d4b67b33,0 5px 22px #00000020}
+.personal-role.selected::after {content:'';position:absolute;top:.6rem;right:.6rem;width:5px;height:5px;border-radius:50%;background:var(--personal-gold)}
+.personal-role:hover {border-color:var(--personal-gold);transform:translateY(-3px);background:#2a211be6}
+.personal-role:has(input:focus-visible) {outline:2px solid var(--personal-gold);outline-offset:4px}
+.personal-password-label {display:flex;align-items:center;gap:.45rem;width:min(100%,410px);margin:0 auto .55rem;text-align:left;color:var(--personal-cream);font-size:.68rem;letter-spacing:.03em}
+.personal-password {display:flex;width:min(100%,410px);margin:auto;border:1px solid #d4b67b50;border-radius:12px;background:var(--personal-surface);overflow:hidden}
+.personal-password:focus-within {outline:2px solid var(--personal-gold);outline-offset:3px}
+.personal-password input {width:100%;min-width:0;padding:.75rem 1rem;border:0;background:transparent;outline:0;color:var(--personal-cream);font:inherit}
+.personal-password button {display:grid;place-items:center;min-width:48px;min-height:48px;background:transparent;border:0;color:var(--personal-gold);cursor:pointer}
+.personal-submit {width:min(100%,410px);margin:1rem auto 0;display:flex;align-items:center;justify-content:space-between;gap:1rem;background:var(--personal-gold);color:var(--personal-ink);border:1px solid var(--personal-gold);border-radius:999px;padding:.45rem .5rem .45rem 1.4rem;min-height:52px;font:600 .76rem 'DM Sans',sans-serif;cursor:pointer;box-shadow:0 4px 22px #d4b67b10;transition:background .2s,box-shadow .2s}
+.personal-submit svg {box-sizing:content-box;width:17px;height:17px;padding:.65rem;border:1px solid #15110f40;border-radius:50%;color:var(--personal-ink)}
+.personal-submit:hover {background:var(--personal-cream);border-color:var(--personal-cream);box-shadow:0 5px 24px #d4b67b25}
+.personal-access button:disabled {opacity:.65;cursor:wait}
+.personal-private {display:flex;gap:.4rem;align-items:center;justify-content:center;color:var(--personal-muted);font-size:.59rem;line-height:1.6;margin:1rem 0 .75rem}
+.personal-private svg {flex-shrink:0;color:var(--personal-gold)}
+.personal-back {font-size:.65rem;color:var(--personal-gold);text-underline-offset:4px;text-decoration:underline}
+.personal-error {width:min(100%,410px);margin:1rem auto 0;padding:.6rem .8rem;text-align:left;font-size:.76rem;line-height:1.6;border-left:2px solid var(--personal-gold);background:#d4b67b14;color:var(--personal-cream)}
+.personal-entry footer {margin-top:1.3rem;font-size:.55rem;color:var(--personal-muted);text-align:center}
+.personal-opening {min-height:100dvh;display:grid;place-items:center;background:#15110f;color:#f2e9da}
+.personal-access a:focus-visible,.personal-access button:focus-visible {outline:2px solid var(--personal-gold);outline-offset:4px}
+@media(min-width:1000px) and (min-height:1000px){.personal-access{justify-content:center;padding-block:2.5rem}.personal-intro{padding-top:2.6rem}.personal-entry{margin-top:2.2rem}}
+@media(max-width:600px){.personal-access{padding:1.5rem 1rem 1rem}.personal-brand .brand-emblem{width:46px;height:46px}.personal-brand .brand-emblem img{width:158px;left:-56px;top:-12px}.personal-brand .brand-wordmark{font-size:1.65rem}.personal-intro{padding:1.7rem 0 .65rem}.personal-intro h1{font-size:3.7rem;max-width:340px;margin:.7rem auto}.personal-intro h1 em{display:block}.personal-intro p{max-width:270px;margin:auto;font-size:.73rem}.personal-eyebrow{font-size:.49rem;letter-spacing:.16em}.personal-signature{font-size:.43rem;letter-spacing:.14em}.personal-entry{margin-top:1.35rem}.personal-form-wrap{padding:1.3rem 1rem;border-radius:22px}.personal-entry h2{font-size:2.1rem}.personal-instructions{font-size:.69rem}.personal-roles{grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}.personal-role{min-height:115px;padding:.85rem .25rem}.personal-role strong{font-size:1.22rem}.personal-role small{font-size:.5rem}.personal-role svg{width:21px;height:21px}.personal-private{font-size:.53rem}}
+@media(max-width:360px){.personal-access{padding-inline:.75rem}.personal-form-wrap{padding-inline:.75rem}.personal-role strong{font-size:1.05rem}.personal-role small{font-size:.46rem}.personal-intro h1{font-size:3.3rem}}
+@media(prefers-reduced-motion:reduce){.personal-role,.personal-submit{transition:none}.personal-role:hover{transform:none}}

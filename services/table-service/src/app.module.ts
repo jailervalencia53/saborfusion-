@@ -10,12 +10,14 @@ import { QrService } from './qr.service';
 import { TableService } from './table.service';
 import { AdminTableController, PublicTableController, StaffTablesController } from './table.controller';
 import { HealthController } from './health.controller';
-import { OrderingAccess, OrderingAdminController, OrderingInternalController } from './ordering.controller';
+import { OrderingAccess, OrderingAdminController, OrderingInternalController, QrCustomerController } from './ordering.controller';
 
 export const environmentSchema = Joi.object({
+  TABLE_QR_STORAGE_KEY:Joi.string().pattern(/^[a-f0-9]{64}$/).allow('').optional(),
   NODE_ENV: Joi.string().valid('development','test','production').default('development'),
   TABLE_PORT: Joi.number().integer().min(1).max(65535).default(3002),
   TABLE_STAFF_SERVICE_KEY: Joi.string().min(32).allow('').optional(),
+  TABLE_WAITER_SERVICE_KEY: Joi.string().min(32).allow('').optional(),
   TABLE_ORDER_SERVICE_KEY: Joi.string().min(32).optional(),
   TABLE_DATABASE_URL: Joi.string().uri({ scheme: ['postgresql','postgres'] }).required(),
   TABLE_ADMIN_ENABLED: Joi.boolean().default(false),
@@ -30,10 +32,12 @@ if (process.env.NODE_ENV !== 'test') config({ path: resolve(__dirname, '../../..
 @Module({
   imports: [ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true, validate: (environment: Record<string, unknown>) => {
     const result = environmentSchema.validate({ ...environment, TABLE_DATABASE_URL: databaseUrl() }, { abortEarly: false, allowUnknown: true });
+    const writeKey=environment.TABLE_WAITER_SERVICE_KEY;
+    if(writeKey&&[environment.TABLE_STAFF_SERVICE_KEY,environment.TABLE_ADMIN_API_KEY,environment.TABLE_ORDER_SERVICE_KEY].includes(writeKey))throw new Error('La credencial de escritura de mozo debe ser exclusiva');
     if (result.error) throw new Error('Configuración Table Service inválida');
     return result.value as Record<string, unknown>;
   } })],
-  controllers: [AdminTableController, PublicTableController, HealthController, OrderingAdminController, OrderingInternalController, StaffTablesController],
+  controllers: [AdminTableController, PublicTableController, HealthController, OrderingAdminController, OrderingInternalController, QrCustomerController, StaffTablesController],
   providers: [PrismaService, TableService, QrService, AdminGuard, OrderingAccess],
 })
 export class AppModule {}

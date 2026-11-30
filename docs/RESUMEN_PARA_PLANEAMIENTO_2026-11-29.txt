@@ -1,0 +1,416 @@
+SABORFUSIÓN RESTAURANT
+RESUMEN PARA RETOMAR EL PLANEAMIENTO DESPUÉS DEL PASO 8
+Fecha: 29 de noviembre de 2026. Zona horaria: America/Lima.
+Proyecto local: D:\saborfusion-restaurant
+
+Este documento describe el estado local real. No renumera los pasos del plan
+original ni significa que todo lo pendiente ya esté implementado. No contiene
+contraseñas, claves de acceso ni tokens QR.
+
+1. IMPORTACIÓN DEL AVANCE DE CLASE DESDE GITHUB
+
+Se incorporó el avance del repositorio proporcionado por el usuario:
+https://github.com/jailervalencia53/saborfusion-
+Revisión de origen: c784ed682f1df9b2a1f08e3ef8185eb20ca9ee31.
+La integración quedó documentada el 27 de noviembre de 2026.
+
+Se incorporaron los cambios del diseño de la carta: hero editorial, composición,
+tarjetas, fotografías y textos. Se añadieron doce fotografías locales vinculadas
+a los platos, conservando sus precios. Están en:
+apps/web-client/public/images/platos/
+
+También se incorporaron el panel de mozos, Notification Service, avisos de cocina
+persistentes, recuperación tras reconexión y confirmación de entrega. Order
+publica order.ready al marcar un pedido listo; Notification lo consume. Cocina
+oculta tickets de visitas cerradas sin borrar el historial de pedidos.
+
+Se adaptaron Dockerfiles, contratos, variables y pruebas para conservar la
+infraestructura local. Se mantuvieron migraciones, secretos, datos y volúmenes.
+Se excluyeron las configuraciones de Vercel: no hay despliegue activo de Vercel.
+El despliegue definitivo sigue pendiente. Hay respaldo de los archivos anteriores
+y evidencia de la integración en .cache/integration-github-20261126-234957/.
+
+2. SIMPLIFICACIÓN DEL PANEL DEL PERSONAL
+
+El usuario pidió un sistema fácil de operar y un único panel para el mozo.
+Se sustituyó la interfaz anterior de administración de mesas por /mozo dentro
+de apps/web-client. /admin/tables redirige al mismo panel.
+
+El mozo puede:
+- Ver mesas y su estado.
+- Abrir una visita indicando cuántas personas atenderá.
+- Consultar pedidos de la visita actual e historial de visitas anteriores.
+- Recibir avisos de cocina y activar sonido opcional.
+- Registrar efectivo, revisar el vuelto y confirmar su recepción.
+- Confirmar entrega de pedidos listos.
+- Cerrar visitas cuando no quedan pedidos ni pagos pendientes.
+
+Se guarda guestCount en PostgreSQL. La capacidad máxima se valida en servidor;
+no se cambia desde este panel. Las visitas antiguas pueden tener ese campo vacío.
+
+Se retiraron de la interfaz del mozo la creación/configuración de mesas, edición
+de capacidad, gestión de QR y emisión de códigos de cliente. Las API técnicas
+administrativas se conservan protegidas para mantenimiento, no como panel normal.
+
+El acceso del mozo usa STAFF_ACCESS_KEY para obtener un token temporal en memoria.
+No existe todavía un Auth Service completo con usuarios individuales.
+apps/web-staff conserva solo una redirección de compatibilidad y pruebas.
+No es un tercer panel que deba ejecutarse por separado.
+
+3. QR DIRECTO Y ACCESO DEL CLIENTE SIN CÓDIGOS
+
+Un QR vigente abre la carta de su mesa. El mozo debe tener la visita abierta
+para habilitar nuevas selecciones y pagos. Sin QR se puede explorar y conservar
+el carrito, pero no iniciar un pedido asignándose una mesa manualmente.
+
+El navegador genera una credencial aleatoria de cliente de 256 bits y la vincula
+al QR y a la visita mediante el servidor. La credencial privada se conserva en
+sessionStorage de esa pestaña; Table guarda solo su hash. Cada cliente puede
+consultar únicamente sus propios pagos y pedidos.
+
+Se corrigió el formulario antiguo que aún pedía un código a clientes nuevos.
+Ahora el carrito explica si falta escanear el QR o que el mozo abra la mesa.
+El botón Comprobar mesa permite actualizar el acceso después de abrirla.
+Solo se conserva recuperación asistida para intentos antiguos pendientes.
+No se debe volver a añadir un código manual al flujo normal del cliente.
+
+Los QR se exportan como PNG y PDF en qr-exports/. Se corrigió su dirección para
+la red local: http://192.168.15.121:5173/ en esta PC. Antes apuntaban a 127.0.0.1,
+que en un celular apunta al propio teléfono. Se reimprimieron sin cambiar tokens.
+El frontend usa DEV_HOST=0.0.0.0 en su archivo .env local para escuchar en la LAN.
+No se cambiaron configuraciones globales de Windows, WSL, Firewall o Docker.
+
+Los enlaces exportados antiguos de las mesas 01 y 09 siguen revocados/inválidos;
+los de 02 a 08 y 10 funcionan en la última comprobación. No se reactivaron ni
+reemplazaron esos dos tokens. Las fotos o impresiones anteriores conservan su
+dirección antigua: hay que usar los archivos actualizados. Si cambia la IP de la
+PC, habrá que adaptar/reimprimir los QR y revisar la conectividad local.
+
+4. PAGO PREVIO Y CREACIÓN DE PEDIDOS
+
+Se aceptó implementar digital simulado y efectivo confirmado por el mozo.
+Ambos son registros de DEMOSTRACIÓN. No hay cobros bancarios reales.
+
+Flujo actual:
+1) El mozo abre la visita de una mesa.
+2) El cliente entra por su QR, elige platos, cantidades y observaciones.
+3) Revisa la selección con el servidor, que consulta Menu y Table por HTTP.
+4) Elige Digital simulado o Efectivo con el mozo.
+5) Se guarda una solicitud de pago PENDING. Todavía NO existe pedido de cocina.
+6) El cliente completa Simular pago digital, o el mozo registra y confirma CASH.
+7) Una transacción PostgreSQL guarda el pago PAID, Order/OrderItem y el evento
+   order.created en outbox. Solo entonces se crea el pedido para cocina.
+8) El frontend verifica la respuesta y vacía el carrito. Si pierde la respuesta,
+   conserva el intento y recupera el mismo resultado sin repetir el pedido.
+9) Cocina prepara y marca listo; el mozo entrega y finalmente cierra la visita.
+
+Checkout vive dentro de Order Service para que pago de demostración, pedido y
+outbox compartan un commit. NO se creó un Payment Service independiente.
+Los estados de Checkout son PENDING, PAID, CANCELLED y EXPIRED. El vencimiento
+predeterminado es de cinco minutos, configurable con CHECKOUT_TTL_MINUTES.
+
+Los importes, subtotales, efectivo y vuelto se calculan en céntimos enteros.
+Nunca se confía en precios del navegador. Antes de pagar se vuelven a comprobar
+la visita, los productos, disponibilidad y cotización. Hay claves de idempotencia,
+bloqueos transaccionales y una única solicitud vigente por cliente.
+
+Cancelar o vencer una solicitud conserva el carrito. Una respuesta incierta no
+se declara compra fallida ni permite crear otra selección equivalente a ciegas.
+POST /api/orders ya no crea pedidos nuevos sin pago; solo recupera pedidos
+anteriores con su credencial y clave originales. Devuelve PAYMENT_REQUIRED para
+intentos nuevos que traten de saltarse Checkout.
+
+El cierre normal del mozo usa un bloqueo de sesión en Order para coordinarse con
+creación de solicitudes y confirmación de pagos. Verifica todos los pendientes
+antes de cerrar Table. Si falla el cierre de Table, se mantiene el bloqueo y se
+debe reintentar; no se desbloquea sin comprobarlo.
+
+Se puede hacer otra selección y otro pago durante la misma visita. Diferentes
+clientes pueden pagar sus propias selecciones por separado. Esto NO equivale a
+dividir una cuenta ya creada en pagos parciales ni transferir platos entre cuentas.
+
+5. ARQUITECTURA Y ESTADO ACTUAL
+
+Monorepo npm workspaces, TypeScript estricto, NestJS, React/Vite, Tailwind y
+componentes shadcn/ui. PostgreSQL, Redis y RabbitMQ mediante Docker Compose.
+Las bases de cada servicio están separadas y no se comparten tablas directamente.
+
+Servicios de aplicación:
+- API Gateway: entrada HTTP de la aplicación.
+- Menu Service: categorías, productos y precios.
+- Table Service: mesas, visitas, QR y autorizaciones de cliente.
+- Order Service: cotizaciones, Checkout, pedidos, precios históricos y outbox.
+- Kitchen Service: tickets persistentes, consumidor RabbitMQ y Socket.IO.
+- Notification Service: avisos persistentes y operaciones autenticadas del mozo.
+
+Hay NUEVE contenedores persistentes saludables en la última comprobación:
+los seis servicios anteriores más PostgreSQL, Redis y RabbitMQ.
+Los inicializadores de bases son procesos auxiliares que terminan con código 0.
+
+Order conserva los estados PENDING, ACCEPTED, PREPARING, READY, DELIVERED y
+CANCELLED. Cocina trabaja con PENDING, PREPARING y READY, valida versiones y
+coordina sus transiciones con Order. RabbitMQ/outbox, consumidores idempotentes,
+persistencia, reintentos y recuperación tras reconexión ya están implementados.
+
+Identidad visual conservada: Latte Cream #EFE2CF, Coffee Brown #4A2C1D y
+Mustard #E0A526; Playfair Display, DM Sans y Cormorant Garamond.
+
+Última consulta de datos durante esta limpieza:
+- 10 mesas: 01 a 07 con capacidad 4; 08 a 10 con capacidad 8.
+- 12 productos, con fotografías locales.
+- 22 pedidos, 22 tickets de cocina y 8 solicitudes de pago.
+Son cantidades del entorno de desarrollo, con historial y demostraciones; pueden
+cambiar al seguir usando la aplicación. No se deben borrar para limpiar archivos.
+
+6. ACCESOS Y COMANDOS
+
+Carta en la PC: http://127.0.0.1:5173/
+Mozo en la PC: http://127.0.0.1:5173/mozo
+Cocina en la PC: http://127.0.0.1:5174/
+Carta por LAN actual: http://192.168.15.121:5173/
+En el celular se entra mediante el QR completo, no solo la dirección general.
+El celular debe tener conectividad con la PC por la misma red.
+
+Desde PowerShell en D:\saborfusion-restaurant:
+  docker desktop start
+  docker compose up -d --no-build --wait --wait-timeout 180
+  docker compose ps
+
+En una terminal, carta y mozo juntos:
+  npm.cmd run dev:web
+En otra terminal, cocina:
+  npm.cmd run dev:kitchen
+
+STAFF_ACCESS_KEY es el nombre de la variable de acceso del mozo.
+KITCHEN_STAFF_ACCESS_KEY es la de cocina. Sus valores están solo en .env local.
+No copiar esos valores al chat de planeamiento, al código o al frontend.
+dev:staff es un alias de la carta: no ejecutarlo además de dev:web.
+No iniciar dos Vite en el mismo puerto. Ctrl+C detiene Vite; cerrar el navegador no.
+
+7. COMPROBACIONES Y LIMPIEZA
+
+Resultados históricos documentados, de selecciones diferentes y solapadas:
+- Integración de GitHub: 129 pruebas aprobadas.
+- Unificación del mozo: 100 pruebas aprobadas.
+- QR y pagos: 131 pruebas aprobadas.
+NO sumar esos números como si fueran pruebas distintas ni afirmar que toda la
+suite se volvió a ejecutar después de cada ajuste.
+
+Tras la corrección del formulario: 59 pruebas del frontend y compilación correctas.
+Se probó también el flujo real de digital y efectivo en móvil emulado por la IP
+LAN, incluyendo recuperación, privacidad, cocina y entrega. El usuario confirmó
+que ya funcionaba. No se probó una pasarela bancaria real.
+
+En la limpieza actual se volvieron a aprobar las 59 pruebas del frontend y su
+compilación. Se retiraron 551 archivos temporales/duplicados (unos 17,6 MB): copia
+descargada de GitHub ya integrada, resultados y capturas de pruebas, compilados
+dist-test y archivos auxiliares desechables. Se eliminó código/estilos sin uso del
+antiguo administrador y se excluyeron artefactos de navegador del contexto Docker.
+
+Se conservaron .env, node_modules, QR, fotografías, migraciones, compilados de
+ejecución, respaldos, evidencia histórica y todos los datos/volúmenes. No se
+eliminaron pedidos de demostración ni se cerraron visitas del usuario. La limpieza
+no realizó push a GitHub ni despliegue. El resumen refleja el estado local.
+
+8. PENDIENTES Y LÍMITES PARA EL SIGUIENTE PLAN
+
+- Renovar/exportar los QR de 01 y 09 solo cuando se decida explícitamente; no
+  sobrescribir ni reactivar credenciales por una limpieza.
+- Completar el flujo público para llevar. Las API técnicas lo contemplan, pero
+  eso no significa que exista un circuito público sencillo terminado.
+- Definir e implementar pagos parciales, cuentas separadas avanzadas, cambios
+  entre cuentas, devoluciones y políticas de cancelación si se necesitan.
+- Sustituir las claves compartidas temporales por usuarios individuales y roles
+  con auditoría. Mantener protegidas las acciones de mozo, cocina y administración.
+- Un QR estático copiado NO prueba presencia física. Quien tenga el enlace puede
+  solicitar su propio acceso mientras esa mesa esté abierta; no ve pedidos de otro
+  cliente. Antes de uso público se requieren controles adicionales de presencia
+  o aprobación, HTTPS y límites distribuidos. El pago simulado no impide abuso.
+- La barrera de cierre cubre el flujo normal del mozo; mantenimiento administrativo
+  directo y expiración de Table quedan fuera. No es una transacción distribuida
+  ni existe reserva de inventario entre servicios.
+- Seleccionar alojamiento/despliegue y dominio/HTTPS; Vercel no está configurado.
+  No dar por hecho que localhost sirve desde otros dispositivos.
+- Pagos bancarios reales, facturación/comprobantes fiscales, reseñas e IA no están
+  implementados. Ollama con qwen3:4b sigue planificado, no operativo.
+- El asistente IA visible es solo una preparación visual, no responde realmente.
+
+PRÓXIMA CONVERSACIÓN DE PLANEAMIENTO
+Revisar este estado y priorizar las siguientes mejoras sin volver a construir
+servicios que ya funcionan. Conservar los datos y la identidad visual. No volver
+a pedir códigos manuales en pedidos nuevos ni añadir otro panel administrativo
+operativo sin revisar primero la decisión del usuario de usar un único mozo.
+
+Referencias locales: README.md; docs/integracion-github-2026-11-27.md;
+docs/staff-service.md; docs/order-service.md; docs/qr-payments.md y sus informes
+de verificación. Los informes antiguos describen su fase; este resumen distingue
+el funcionamiento actual y sus límites.
+
+ACTUALIZACIÓN POSTERIOR: PASO 10, 29 DE NOVIEMBRE DE 2026
+
+Se implementó Mis pedidos en la carta del cliente: consulta privada por su
+credencial de visita, varios pedidos, resumen, pago de demostración e historial.
+Seguimiento: Confirmado, Recibido en cocina, En preparación, Listo y Entregado;
+también explica ACCEPTED y CANCELLED. No se inventan fechas anteriores.
+
+Order guarda transiciones y outbox en una transacción. Kitchen conserva recepción
+real y outbox. Notification reutiliza su infraestructura Socket.IO con namespace
+/customer, autenticación y autorización por propietario, sin emisiones privadas
+globales. Gateway agrega GET /api/orders y /api/orders/:id/tracking protegidos.
+Hay sincronización inicial, reconexión, respaldo HTTP, versiones/deduplicación y
+vencimiento local del historial incluso sin internet. Sonido opcional manual.
+
+No cambia el pago anticipado, los QR ni el panel único /mozo. Los QR exportados
+01 y 09 continúan revocados. Las nuevas claves internas solo están en servidores.
+Los pedidos históricos no reciben fechas ficticias. El acceso al historial depende
+de que la credencial siga válida; no se promete recuperación al cerrar pestaña.
+
+147 casos distintos aprobados entre frontend, Gateway, Order, Kitchen,
+Notification y navegador. El flujo móvil emulado sobre Docker y LAN se ejecutó
+dos veces: QR, pago simulado, cocina, reconexión, listo y entrega desde /mozo.
+Dos clientes de la misma mesa no ven pedidos ajenos. No se probó un celular físico.
+
+Se conservaron los 22 pedidos y tickets anteriores sin cambiar sus campos
+auditados, las diez mesas y los doce productos. Las pruebas agregaron seis pedidos
+de demostración, entregados y con sus visitas cerradas: ahora hay 28 pedidos y
+28 tickets. Nueve contenedores healthy; no se borraron volúmenes ni datos.
+
+Guía: docs/customer-tracking.md.
+Resultados: docs/customer-tracking-verification-2026-11-29.md.
+Pendientes de producción: usuarios/roles individuales, HTTPS, controles adicionales
+de presencia física y despliegue; siguen fuera IA, facturación y banca real.
+
+ACTUALIZACIÓN POSTERIOR: PASO 11, ADMINISTRACIÓN INDEPENDIENTE
+
+Por solicitud explícita del usuario se agregó /admin dentro de apps/web-client.
+Esta decisión amplía la anterior de tener solo /mozo como panel operativo:
+/mozo sigue independiente para visitas, cobros y entregas; cocina se conserva.
+No se creó otra aplicación React ni otro microservicio.
+
+El administrador tiene login por usuario/contraseña con hash scrypt y sal,
+sesiones HttpOnly en Redis, rol ADMIN, expiración, CSRF, orígenes permitidos,
+límites de intentos e invalidación al cerrar sesión o rotar la configuración.
+No utiliza STAFF_ACCESS_KEY ni expone claves internas al navegador.
+
+Primera cuenta real pendiente de inicialización personal con npm run admin:init:
+contraseña oculta elegida en terminal, usuario inicial admin, sin contraseña por
+defecto. Luego recrear Gateway/Menu/Table según docs/admin-panel.md. Las APIs
+internas de Menu y Table se habilitaron con sus claves previas, sin cambiarlas.
+
+/admin incluye resumen con conteos reales, CRUD/desactivación de productos y
+categorías, catálogo de imágenes, capacidades de mesas y emisión/revocación QR
+confirmadas. No borra físicamente productos/categorías ni administra visitas.
+Table rechaza operaciones técnicas que interfieran con visitas abiertas.
+Las estadísticas futuras y edición de configuración global siguen pendientes.
+
+npm run images:sync reconoce archivos locales y genera un manifiesto. Solo asocia
+nombres normalizados exactos únicos cuando no existe imageUrl explícito; las
+ambigüedades se resuelven manualmente. predev/prebuild generan e intentan sincronizar
+sin impedir una compilación sin backend. Se conservaron las doce fotos actuales.
+
+187 casos distintos aprobados en frontend, Gateway, Menu, Table, imágenes,
+navegador y regresiones de Order/Kitchen. En navegador se crearon y editaron un
+postre y una bebida con servicios HTTP reales sobre PostgreSQL _test y Redis,
+sin escribir esos ejemplos en la base del restaurante ni crear una cuenta real.
+
+Referencia al comenzar esta fase: 29 pedidos/tickets, diez mesas y doce productos.
+Todos se conservaron con sus campos auditados sin cambios. Los QR exportados 01
+y 09 permanecen revocados. Nueve contenedores healthy. No se reconstruyeron
+PostgreSQL, Redis, RabbitMQ, Order, Kitchen ni Notification.
+
+Guía: docs/admin-panel.md.
+Pruebas y límites: docs/admin-panel-verification-2026-11-29.md.
+
+ACTUALIZACIÓN POSTERIOR: DOCUMENTOS DE DEMOSTRACIÓN
+
+Se agregaron boletas, facturas y precuentas persistidas en la base exclusiva de
+Order Service, sin nuevos microservicios o aplicaciones. Todo PDF y pantalla
+indica DEMOSTRACIÓN / SIN VALIDEZ TRIBUTARIA. No hay envío a SUNAT, QR tributario,
+firma fiscal, RUC/domicilio inventados del restaurante ni desglose ficticio de IGV.
+
+Después de pagar, el cliente usa Mi comprobante desde la confirmación o Mis
+pedidos. Se valida propiedad con su credencial privada y se requiere un Checkout
+PAID conciliado. Solo un comprobante final por pago: numeración transaccional,
+idempotencia, instantánea inmutable, relaciones y auditoría en PostgreSQL.
+DNI y RUC se validan por formato/longitud; no identidad, dígito verificador ni
+estado SUNAT. Las reglas de DNI y dirección son configurables de demostración.
+
+/mozo agrega Precuenta y comprobantes para la visita abierta, separando pedidos,
+pagos confirmados y selecciones pendientes. No permite leer datos personales o
+PDF de boletas/facturas ajenas; solo metadatos y PDF de precuentas. No cambia el
+pago anticipado ni las barreras de cierre. Una precuenta es histórica al emitirse,
+no una deuda actual o cargo nuevo después de pagos/cancelaciones posteriores.
+
+/admin agrega Comprobantes: filtros por fecha/tipo/pedido, detalle, PDF y anulación
+con motivo auditado. No edita el original, no devuelve dinero y no reutiliza el
+pago para otra emisión automáticamente. La cuenta elegida por el usuario sigue
+intacta; no ejecutar otra vez admin:init para usar este módulo.
+
+PDFKit reutilizado con fuentes locales: A4 y ticket de 80 mm, descarga y vista
+para imprimir desde el navegador. Se analizaron seis PDF reales con un lector
+independiente y se probó paginación de ochenta líneas. No se operó impresora real.
+
+166 casos distintos aprobados: 83 frontend, 40 Gateway, 25 Order/PostgreSQL de
+prueba, 11 Notification, seis regresiones de navegador y un E2E móvil real.
+El E2E creó dos pedidos pagados, boleta, factura y precuenta; descargó A4/80 mm,
+probó permisos y anulación, entregó ambos pedidos y cerró su visita de mesa 10.
+La selección pendiente usada para probar la precuenta quedó cancelada.
+
+Se conservaron los 29 pedidos/tickets anteriores, diez mesas y doce productos.
+Ahora hay 31 pedidos y 31 tickets por los dos nuevos ejemplos. Documentos de
+prueba: DEMO-BOLETA-00000001 emitida (S/ 38.00), DEMO-FACTURA-00000001 anulada
+mediante auditoría (S/ 30.00), DEMO-PRECUENTA-00000001 histórica (S/ 98.00;
+S/ 68.00 pagados y S/ 30.00 pendientes al emitir, luego cancelados).
+
+Solo se reconstruyeron Order, Gateway y Notification. Nueve contenedores healthy,
+sin borrar volúmenes ni modificar fotografías, precios o QR. Los exportados de
+01 y 09 permanecen revocados. Las dos nuevas claves internas solo están en .env
+de servidor; .env.example no contiene secretos reales.
+
+Siguiente objetivo previsto por el usuario: cuentas divididas, todavía no
+implementadas. El modelo documental permite relaciones con varios pagos/pedidos,
+pero la emisión actual es por un pedido/pago completo propio. Faltan reglas de
+asignación, autorización compartida, parcialidades, reemplazos y devoluciones.
+La integración tributaria real se mantiene separada mediante un contrato de
+proveedor futuro, sin actividad ni respuestas de validación simuladas.
+
+Guía: docs/demo-documents.md.
+Resultados: docs/demo-documents-verification-2026-11-29.md.
+ACTUALIZACIÓN FINAL — PASO 13: CUENTAS DIVIDIDAS Y PAGOS COMPARTIDOS
+
+Implementado en Order Service, Gateway y apps/web-client existentes, sin nuevos microservicios ni paneles. Mi cuenta permite compartir una selección del carrito, pagar todo el saldo libre, dividir por igual con céntimos exactos, elegir unidades/productos compartidos y abonar importes parciales. Métodos: Yape y tarjeta simulados, efectivo confirmado por el mozo. Reservas temporales, idempotencia, bloqueo PostgreSQL por visita, auditoría y protección contra sobreasignación.
+
+Se conserva el pago anticipado. Un pedido compartido llega a cocina una sola vez al financiarse completamente. Pagar al finalizar permanece BLOQUEADO: el QR estático no demuestra presencia ni autorización individual para generar deuda. /admin muestra el bloqueo y no permite eludirlo.
+
+/mozo incorpora resumen de cuenta, confirmación de efectivo compartido, cuenta y cancelación auditada de selecciones abandonadas sin abonos. No permite cancelar pagos confirmados ni inventar devoluciones. /admin incorpora Cuentas, métodos, historial e inconsistencias, sin editar importes históricos. Las visitas con selecciones abiertas o pedidos sin atender no pueden cerrarse.
+
+Boletas/facturas parciales cubren solo aportaciones propias PAID, con asignaciones exactas y pago reservado contra doble emisión. Se conservan DNI/RUC, numeración, auditoría, PDF A4/80 mm y precuentas. No se permite otra boleta por el total del Checkout compartido. Sin SUNAT ni validez tributaria.
+
+Migración aditiva aplicada: 202611290004_shared_accounts. Nuevas tablas: SharedCharge, SharedUnit, SharedPart, SharedAllocation, SharedOperation y SharedDocumentPayment. La cuenta deriva sus totales de la visita existente y no duplica un saldo editable. ACCOUNT_RESERVATION_MINUTES=5 por defecto.
+
+Verificación: 193 casos distintos aprobados en esta fase (91 frontend, 43 Gateway, 51 Order/PostgreSQL, 6 regresiones de navegador y 2 E2E reales de escritorio/móvil emulado). Compilaciones, TypeScript y Compose correctos. Cuatro PDF parciales analizados. No se probó impresora o celular físico.
+
+Datos conservados: los 31 pedidos y tickets anteriores mantienen sus campos auditados; ahora hay 33 por dos pedidos nuevos de prueba, ambos DELIVERED. Seis abonos nuevos suman S/ 76.00, con saldo cero y visitas de prueba cerradas. Diez mesas y doce productos sin cambios auditados. QR 01/09 siguen revocados, los demás vigentes. Dos selecciones sin pagos de una primera prueba fallida se cancelaron con auditoría; no generaron pedidos. Nueve contenedores healthy; solo se actualizaron Order y Gateway.
+
+Guías: docs/shared-accounts.md y docs/shared-accounts-verification-2026-11-29.md. Reproducir E2E con npm.cmd run test:accounts:browser crea y conserva otros dos pedidos de demostración. No hace falta volver a ejecutar admin:init, recrear otros servicios ni regenerar QR.
+
+Pendiente antes de dinero real: admisión individual para pago al finalizar, conciliación bancaria, devoluciones/reversos, resolución de productos agotados tras un abono, consolidación de pagos ya documentados, reemplazo de documentos y paginación de archivo. Las credenciales siguen dependiendo de sessionStorage y de los permisos de la visita.
+ACTUALIZACIÓN FINAL — PASO 14: RESEÑAS VERIFICADAS Y ATENCIÓN EN TIEMPO REAL
+
+Implementado sin nuevos paneles ni microservicios. Order conserva reseñas verificadas de experiencia (una por credencial/visita) y platos (una por OrderItem propio entregado). No se exige cuenta de usuario. Estrellas de 1 a 5, comentarios opcionales, idempotencia, límites y contenido original inmutable. Estados PENDING/APPROVED/HIDDEN con auditoría de moderación. La carta muestra promedio/cantidad reales de aprobadas mediante consulta por lote, o Sin valoraciones. Los comentarios no se publican en la carta.
+
+Notification guarda solicitudes de atención: HELP, CUTLERY, NAPKINS, ORDER, WATER y OTHER. El botón Solicitar atención usa la credencial privada de una visita abierta. Una activa por cliente, dos nuevas por cliente/minuto y diez por visita/minuto. /mozo muestra avisos y transiciones Pendiente -> Atendiendo -> Resuelta, con versiones, fechas reales, sonido opcional existente y recuperación tras reconexión. Outbox PostgreSQL y salas privadas Socket.IO conservan persistencia sin exponer credenciales o comentarios globalmente.
+
+/admin incorpora Reseñas (filtros y aprobación/ocultamiento con motivo, sin cambiar estrellas) y Atención (historial, tiempos y recurrencia limitada a la página consultada). Se conservan autenticación y CSRF actuales. No se modificó ni reinicializó el administrador.
+
+Migraciones: Order Prisma 202611290005_customer_reviews (CustomerReview y ReviewAudit); Notification SQL idempotente 202611290001_attention (customer_attention, attention_audit, attention_outbox y marcador de migración). No se accede a bases de otros servicios ni se cambia el flujo de cuentas compartidas/pagos/comprobantes/cocina.
+
+238 pruebas distintas aprobadas en esta fase: 102 frontend, 46 Gateway, 62 Order/PostgreSQL, 11 Notification existentes, 9 Notification/PostgreSQL+sockets, 6 regresiones de navegador y 2 E2E reales de escritorio/móvil. Compilaciones, TypeScript y Compose correctos. Los nueve contenedores healthy; solo se actualizaron Order, Gateway y Notification.
+
+Los 33 pedidos/tickets anteriores conservan sus campos auditados. Ahora hay 37 por cuatro pedidos nuevos de demostración: dos de la primera ejecución detenida por un selector y dos de la ejecución final; todos entregados y conservados. Ocho solicitudes nuevas resueltas, 16 transiciones auditadas, 24 eventos de atención publicados. Seis reseñas de demostración conservadas y ocultas con auditoría para no alterar promedios públicos. Diez mesas y doce productos sin cambios auditados; fotos conservadas. QR 01/09 siguen revocados; no se regeneró ninguno.
+
+Uso: tras recibir el pedido, Mis pedidos -> Valorar mi experiencia y platos. Para atención, botón del encabezado -> motivo -> Enviar solicitud; el mozo Atender/Resolver. Moderación en /admin -> Reseñas; supervisión en /admin -> Atención. Comando npm.cmd run test:feedback:browser reproduce el flujo y crea otros dos pedidos de demostración conservados.
+
+Guías: docs/reviews-attention.md y docs/reviews-attention-verification-2026-11-29.md. No se probó teléfono/sonido/impresora físicos. Sin publicación pública de comentarios, edición posterior de reseñas, recuperación de credenciales perdidas o estadísticas globales. Ollama corresponde al paso 15 y no se implementó. Tampoco pagos bancarios o SUNAT; pagar al finalizar sigue bloqueado.
+
+Las aportaciones compartidas PAID permiten valorar experiencia y solo los productos asignados al participante, cuando el pedido es DELIVERED. La invitacion aparece en Mi cuenta; no concede consulta de notas o seguimiento privado ajeno. Verificado con dos casos PostgreSQL y un flujo de componentes adicionales, incluidos en los 238 casos.

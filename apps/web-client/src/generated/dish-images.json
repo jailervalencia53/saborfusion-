@@ -1,0 +1,62 @@
+[
+  {
+    "name": "Aji-gallina.jpg",
+    "slug": "aji-gallina",
+    "url": "/images/platos/Aji-gallina.jpg"
+  },
+  {
+    "name": "PAPA_A_LA_HUANCAINA.webp",
+    "slug": "papa-a-la-huancaina",
+    "url": "/images/platos/PAPA_A_LA_HUANCAINA.webp"
+  },
+  {
+    "name": "anticuchos.jpg",
+    "slug": "anticuchos",
+    "url": "/images/platos/anticuchos.jpg"
+  },
+  {
+    "name": "arroz-con-mariscos.jpg",
+    "slug": "arroz-con-mariscos",
+    "url": "/images/platos/arroz-con-mariscos.jpg"
+  },
+  {
+    "name": "arroz-con-pollo.jpg",
+    "slug": "arroz-con-pollo",
+    "url": "/images/platos/arroz-con-pollo.jpg"
+  },
+  {
+    "name": "arroz-con_leche.webp",
+    "slug": "arroz-con-leche",
+    "url": "/images/platos/arroz-con_leche.webp"
+  },
+  {
+    "name": "causa-limeña.jpg",
+    "slug": "causa-limena",
+    "url": "/images/platos/causa-lime%C3%B1a.jpg"
+  },
+  {
+    "name": "ceviche_peruano.jpg",
+    "slug": "ceviche-peruano",
+    "url": "/images/platos/ceviche_peruano.jpg"
+  },
+  {
+    "name": "jalea-mixta.jpg",
+    "slug": "jalea-mixta",
+    "url": "/images/platos/jalea-mixta.jpg"
+  },
+  {
+    "name": "lomo-saltado.png",
+    "slug": "lomo-saltado",
+    "url": "/images/platos/lomo-saltado.png"
+  },
+  {
+    "name": "mazamorra-morada.jpg",
+    "slug": "mazamorra-morada",
+    "url": "/images/platos/mazamorra-morada.jpg"
+  },
+  {
+    "name": "suspiro-de-limena.jpg",
+    "slug": "suspiro-de-limena",
+    "url": "/images/platos/suspiro-de-limena.jpg"
+  }
+]

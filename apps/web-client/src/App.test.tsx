@@ -13,7 +13,7 @@ const products = [
   { id: 'product-1', categoryId: 'category-2', name: 'Lomo saltado', description: 'Res con cebolla y tomate.', price: '38.00', currency: 'PEN', imageUrl: null, available: true, preparationMinutes: 25 },
   { id: 'product-2', categoryId: 'category-1', name: 'Causa limeña', description: 'Papa amarilla con relleno de pollo.', price: '20.00', currency: 'PEN', imageUrl: null, available: true, preparationMinutes: 15 },
 ];
-const page = (data: unknown[], pageNumber = 1, total = data.length, totalPages = 1) => ({ data, meta: { page: pageNumber, limit: 6, total, totalPages } });
+const page = (data: unknown[], pageNumber = 1, total = data.length, totalPages = 1) => ({ data, meta: { page: pageNumber, limit: 8, total, totalPages } });
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 let fetchMock: ReturnType<typeof vi.fn<typeof fetch>>;
 
@@ -36,9 +36,42 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('Carta digital', () => {
+  it('vuelve al inicio de los platos al terminar de cargar otra página, sin mover la carga inicial', async () => {
+    const scroll = vi.fn();
+    const originalScroll = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView');
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: scroll });
+    const originalFetch = fetchMock.getMockImplementation()!;
+    let finishPage!: (response: Response) => void;
+    fetchMock.mockImplementation((input, init) => {
+      const url = new URL(String(input), 'http://localhost');
+      if (url.pathname === '/api/products') {
+        if (url.searchParams.get('page') === '2') return new Promise<Response>(resolve => { finishPage = resolve; });
+        return Promise.resolve(json(page([products[0]], 1, 2, 2)));
+      }
+      return originalFetch(input, init);
+    });
+    try {
+      render(<App />);
+      await screen.findByRole('heading', { name: 'Lomo saltado' });
+      expect(scroll).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
+      expect(screen.getByTestId('menu-loading')).toBeInTheDocument();
+      expect(scroll).not.toHaveBeenCalled();
+      finishPage(json(page([products[1]], 2, 2, 2)));
+      await waitFor(() => expect(scroll).toHaveBeenCalledTimes(1));
+      expect(screen.getByRole('region', { name: 'Productos de la carta' })).toHaveFocus();
+      expect(scroll).toHaveBeenLastCalledWith({ block: 'start', behavior: 'smooth' });
+      fireEvent.click(screen.getByRole('button', { name: 'Anterior' }));
+      await waitFor(() => expect(scroll).toHaveBeenCalledTimes(2));
+      expect(screen.getByRole('heading', { name: 'Lomo saltado' })).toBeInTheDocument();
+    } finally {
+      if (originalScroll) Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', originalScroll);
+      else Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+    }
+  });
   it('renderiza la identidad, los registros reales recibidos y el placeholder local', async () => {
     render(<App />);
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Perú se sirve a la mesa.');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Un viaje de sabores en cada plato');
     expect(await screen.findByRole('heading', { name: 'Lomo saltado' })).toBeInTheDocument();
     expect(screen.getByText('S/ 38.00')).toBeInTheDocument();
     expect(screen.getByAltText(/fotografía de Lomo saltado pendiente/i)).toHaveAttribute('src', '/images/menu-placeholder.svg');
@@ -100,14 +133,14 @@ describe('Carta digital', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Ver toda la carta' }));
     expect(await screen.findByRole('heading', { name: 'Lomo saltado' })).toBeInTheDocument();
   });
-  it('presenta el carrito vacío y el asistente futuro, sin enviar escrituras', async () => {
+  it('presenta el carrito vacío y el asistente disponible, sin enviar escrituras', async () => {
     const user = userEvent.setup();
     render(<App />);
     await user.click(screen.getByRole('button', { name: 'Abrir carrito, 0 productos' }));
-    expect(await screen.findByRole('dialog')).toHaveTextContent('Una mesa por descubrir');
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Tu pedido empieza aquí');
     await user.keyboard('{Escape}');
-    await user.click(screen.getByRole('button', { name: 'Asistente IA, próximamente' }));
-    expect(await screen.findByRole('dialog')).toHaveTextContent('Todavía no recibe consultas');
+    await user.click(screen.getByRole('button', { name: 'Asistente Saborfusión' }));
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Cuéntame qué se te antoja');
     expect(fetchMock.mock.calls.every(([, init]) => !init?.method || init.method === 'GET')).toBe(true);
   });
   it('rechaza respuestas incompatibles de la API en vez de mostrarlas como platos', async () => {

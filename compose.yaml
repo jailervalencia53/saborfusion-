@@ -9,8 +9,31 @@ x-service-defaults: &service-defaults
       max-file: "3"
 
 services:
+  personal-db-init:
+    <<: *service-defaults
+    image: ${COMPOSE_PROJECT_NAME:-saborfusion-dev}-api-gateway
+    build:
+      context: .
+      dockerfile: apps/api-gateway/Dockerfile
+      target: development
+    restart: "no"
+    command: ["node", "infrastructure/personal-db.cjs"]
+    environment:
+      PERSONAL_DB_HOST: postgres
+      PERSONAL_DB_PORT: "5432"
+      PERSONAL_DB_USER: ${PERSONAL_DB_USER:-personal_service}
+      PERSONAL_DB_PASSWORD: ${PERSONAL_DB_PASSWORD:?Ejecuta init-env.cjs}
+      PERSONAL_DB_NAME: ${PERSONAL_DB_NAME:-saborfusion_personal}
+      PERSONAL_TEST_DB_NAME: ${PERSONAL_TEST_DB_NAME:-saborfusion_personal_test}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    depends_on:
+      postgres:
+        condition: service_healthy
   api-gateway:
     <<: *service-defaults
+    image: ${COMPOSE_PROJECT_NAME:-saborfusion-dev}-api-gateway
     build:
       context: .
       dockerfile: apps/api-gateway/Dockerfile
@@ -20,8 +43,40 @@ services:
       NODE_ENV: ${NODE_ENV:-development}
       PORT: ${PORT:-3000}
       CORS_ORIGINS: ${CORS_ORIGINS-http://localhost:5173}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD_HASH: ${ADMIN_PASSWORD_HASH-}
+      PERSONAL_DB_HOST: postgres
+      PERSONAL_DB_PORT: "5432"
+      PERSONAL_DB_USER: ${PERSONAL_DB_USER:-personal_service}
+      PERSONAL_DB_PASSWORD: ${PERSONAL_DB_PASSWORD-}
+      PERSONAL_DB_NAME: ${PERSONAL_DB_NAME:-saborfusion_personal}
+      PERSONAL_CREDENTIAL_KEY: ${PERSONAL_CREDENTIAL_KEY-}
+      ADMIN_UPLOADS_DIR: /workspace/data/menu-images
+      WAITER_PASSWORD_HASH: ${WAITER_PASSWORD_HASH-}
+      KITCHEN_PASSWORD_HASH: ${KITCHEN_PASSWORD_HASH-}
+      CASHIER_PASSWORD_HASH: ${CASHIER_PASSWORD_HASH-}
+      CASHIER_ACCESS_KEY: ${CASHIER_ACCESS_KEY:?Define CASHIER_ACCESS_KEY}
+      CASHIER_SERVICE_URL: http://cashier-service:${CASHIER_PORT:-3006}
+      STAFF_ACCESS_KEY: ${STAFF_ACCESS_KEY:?Define STAFF_ACCESS_KEY}
+      KITCHEN_STAFF_ACCESS_KEY: ${KITCHEN_STAFF_ACCESS_KEY:?Define KITCHEN_STAFF_ACCESS_KEY}
+      ADMIN_COOKIE_SECURE: ${ADMIN_COOKIE_SECURE:-false}
+      ADMIN_SESSION_TTL_SECONDS: ${ADMIN_SESSION_TTL_SECONDS:-7200}
+      ADMIN_ALLOWED_ORIGINS: ${ADMIN_ALLOWED_ORIGINS:-http://127.0.0.1:5173,http://localhost:5173}
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Define REDIS_PASSWORD}
+      MENU_ADMIN_API_KEY: ${MENU_ADMIN_API_KEY:?Define MENU_ADMIN_API_KEY}
+      TABLE_ADMIN_API_KEY: ${TABLE_ADMIN_API_KEY:?Define TABLE_ADMIN_API_KEY}
+      BILLING_ADMIN_SERVICE_KEY: ${BILLING_ADMIN_SERVICE_KEY:?Define BILLING_ADMIN_SERVICE_KEY}
+      BILLING_STAFF_SERVICE_KEY: ${BILLING_STAFF_SERVICE_KEY:?Define BILLING_STAFF_SERVICE_KEY}
       MENU_SERVICE_URL: http://menu-service:${MENU_PORT:-3001}
       MENU_HTTP_TIMEOUT_MS: ${MENU_HTTP_TIMEOUT_MS:-3000}
+      ASSISTANT_PROVIDER: ${ASSISTANT_PROVIDER:-ollama}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3:4b}
+      ASSISTANT_TIMEOUT_MS: ${ASSISTANT_TIMEOUT_MS:-25000}
+      ASSISTANT_MAX_CONCURRENT: ${ASSISTANT_MAX_CONCURRENT:-1}
+      ASSISTANT_RATE_LIMIT: ${ASSISTANT_RATE_LIMIT:-20}
       TABLE_SERVICE_URL: http://table-service:${TABLE_PORT:-3002}
       TABLE_HTTP_TIMEOUT_MS: ${TABLE_HTTP_TIMEOUT_MS:-5000}
       ORDER_SERVICE_URL: http://order-service:${ORDER_PORT:-3003}
@@ -31,6 +86,7 @@ services:
       - "127.0.0.1:${PORT:-3000}:${PORT:-3000}"
     volumes:
       - ./apps/api-gateway/src:/workspace/apps/api-gateway/src:ro
+      - admin_uploads:/workspace/data/menu-images
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:' + process.env.PORT + '/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
       interval: 10s
@@ -132,8 +188,10 @@ services:
       TABLE_STAFF_SERVICE_KEY: ${TABLE_STAFF_SERVICE_KEY:?Define TABLE_STAFF_SERVICE_KEY}
       TABLE_ADMIN_ENABLED: ${TABLE_ADMIN_ENABLED:-false}
       TABLE_ADMIN_API_KEY: ${TABLE_ADMIN_API_KEY-}
+      TABLE_WAITER_SERVICE_KEY: ${TABLE_WAITER_SERVICE_KEY:?Define TABLE_WAITER_SERVICE_KEY}
       TABLE_ORDER_SERVICE_KEY: ${TABLE_ORDER_SERVICE_KEY:?Define TABLE_ORDER_SERVICE_KEY}
       TABLE_PUBLIC_MENU_URL: ${TABLE_PUBLIC_MENU_URL:-http://127.0.0.1:5173/}
+      TABLE_QR_STORAGE_KEY: ${TABLE_QR_STORAGE_KEY-}
       DINING_SESSION_TTL_MINUTES: ${DINING_SESSION_TTL_MINUTES:-120}
     ports:
       - "127.0.0.1:${TABLE_PORT:-3002}:${TABLE_PORT:-3002}"
@@ -180,6 +238,17 @@ services:
     environment:
       NODE_ENV: ${NODE_ENV:-development}
       ORDER_PORT: ${ORDER_PORT:-3003}
+      CHECKOUT_TTL_MINUTES: ${CHECKOUT_TTL_MINUTES:-5}
+      ACCOUNT_RESERVATION_MINUTES: ${ACCOUNT_RESERVATION_MINUTES:-5}
+      KITCHEN_SERVICE_URL: http://kitchen-service:${KITCHEN_PORT:-3004}
+      KITCHEN_TRACKING_SERVICE_KEY: ${KITCHEN_TRACKING_SERVICE_KEY:?Define KITCHEN_TRACKING_SERVICE_KEY}
+      ORDER_NOTIFICATION_SERVICE_KEY: ${ORDER_NOTIFICATION_SERVICE_KEY:?Define ORDER_NOTIFICATION_SERVICE_KEY}
+      BILLING_ADMIN_SERVICE_KEY: ${BILLING_ADMIN_SERVICE_KEY:?Define BILLING_ADMIN_SERVICE_KEY}
+      BILLING_STAFF_SERVICE_KEY: ${BILLING_STAFF_SERVICE_KEY:?Define BILLING_STAFF_SERVICE_KEY}
+      TABLE_STAFF_SERVICE_KEY: ${TABLE_STAFF_SERVICE_KEY:?Define TABLE_STAFF_SERVICE_KEY}
+      BILLING_BOLETA_REQUIRE_DNI: ${BILLING_BOLETA_REQUIRE_DNI:-false}
+      BILLING_BOLETA_DNI_THRESHOLD_CENTS: ${BILLING_BOLETA_DNI_THRESHOLD_CENTS:-0}
+      BILLING_FACTURA_REQUIRE_ADDRESS: ${BILLING_FACTURA_REQUIRE_ADDRESS:-false}
       ORDER_DB_HOST: postgres
       ORDER_DB_PORT: "5432"
       ORDER_DB_USER: ${ORDER_DB_USER:-order_service}
@@ -189,6 +258,7 @@ services:
       TABLE_SERVICE_URL: http://table-service:${TABLE_PORT:-3002}
       TABLE_ORDER_SERVICE_KEY: ${TABLE_ORDER_SERVICE_KEY:?Define TABLE_ORDER_SERVICE_KEY}
       ORDER_STAFF_SERVICE_KEY: ${ORDER_STAFF_SERVICE_KEY:?Define ORDER_STAFF_SERVICE_KEY}
+      CASHIER_ORDER_SERVICE_KEY: ${CASHIER_ORDER_SERVICE_KEY:?Define CASHIER_ORDER_SERVICE_KEY}
       ORDER_ADMIN_ENABLED: ${ORDER_ADMIN_ENABLED:-false}
       ORDER_MANAGER_API_KEY: ${ORDER_MANAGER_API_KEY-}
       ORDER_PREPARER_API_KEY: ${ORDER_PREPARER_API_KEY-}
@@ -245,6 +315,7 @@ services:
     environment:
       NODE_ENV: ${NODE_ENV:-development}
       KITCHEN_PORT: ${KITCHEN_PORT:-3004}
+      KITCHEN_TRACKING_SERVICE_KEY: ${KITCHEN_TRACKING_SERVICE_KEY:?Define KITCHEN_TRACKING_SERVICE_KEY}
       KITCHEN_DB_HOST: postgres
       KITCHEN_DB_PORT: "5432"
       KITCHEN_DB_USER: ${KITCHEN_DB_USER:-kitchen_service}
@@ -256,7 +327,7 @@ services:
       ORDER_KITCHEN_SERVICE_KEY: ${ORDER_KITCHEN_SERVICE_KEY:?Define ORDER_KITCHEN_SERVICE_KEY}
       KITCHEN_STAFF_ACCESS_KEY: ${KITCHEN_STAFF_ACCESS_KEY:?Define KITCHEN_STAFF_ACCESS_KEY}
       KITCHEN_SESSION_TTL_MINUTES: ${KITCHEN_SESSION_TTL_MINUTES:-480}
-      KITCHEN_ALLOWED_ORIGINS: ${KITCHEN_ALLOWED_ORIGINS:-http://127.0.0.1:5174,http://localhost:5174}
+      KITCHEN_ALLOWED_ORIGINS: ${KITCHEN_ALLOWED_ORIGINS:-http://127.0.0.1:5173,http://localhost:5173,http://127.0.0.1:5174,http://localhost:5174}
       KITCHEN_CONSUMER_ENABLED: ${KITCHEN_CONSUMER_ENABLED:-true}
       KITCHEN_SYNC_INTERVAL_MS: ${KITCHEN_SYNC_INTERVAL_MS:-10000}
       KITCHEN_MAX_RETRIES: ${KITCHEN_MAX_RETRIES:-3}
@@ -310,8 +381,12 @@ services:
     environment:
       <<: *notification-db
       NOTIFICATION_PORT: ${NOTIFICATION_PORT:-3005}
+      ORDER_NOTIFICATION_SERVICE_KEY: ${ORDER_NOTIFICATION_SERVICE_KEY:?Define ORDER_NOTIFICATION_SERVICE_KEY}
+      BILLING_ADMIN_SERVICE_KEY: ${BILLING_ADMIN_SERVICE_KEY:?Define BILLING_ADMIN_SERVICE_KEY}
+      CUSTOMER_ALLOWED_ORIGINS: ${CUSTOMER_ALLOWED_ORIGINS:-http://127.0.0.1:5173,http://localhost:5173}
       STAFF_ACCESS_KEY: ${STAFF_ACCESS_KEY:?Define STAFF_ACCESS_KEY}
-      STAFF_ALLOWED_ORIGINS: ${STAFF_ALLOWED_ORIGINS:-http://127.0.0.1:5175,http://localhost:5175}
+      TABLE_WAITER_SERVICE_KEY: ${TABLE_WAITER_SERVICE_KEY:?Define TABLE_WAITER_SERVICE_KEY}
+      STAFF_ALLOWED_ORIGINS: ${STAFF_ALLOWED_ORIGINS:-http://127.0.0.1:5173,http://localhost:5173}
       ORDER_STAFF_SERVICE_KEY: ${ORDER_STAFF_SERVICE_KEY:?Define ORDER_STAFF_SERVICE_KEY}
       TABLE_STAFF_SERVICE_KEY: ${TABLE_STAFF_SERVICE_KEY:?Define TABLE_STAFF_SERVICE_KEY}
       ORDER_SERVICE_URL: http://order-service:${ORDER_PORT:-3003}
@@ -334,6 +409,71 @@ services:
       timeout: 5s
       retries: 10
       start_period: 20s
+
+  cashier-db-init:
+    <<: *service-defaults
+    image: saborfusion-cashier:dev
+    build:
+      context: .
+      dockerfile: services/cashier-service/Dockerfile
+      target: development
+    restart: "no"
+    command: ["node", "infrastructure/cashier-db.cjs", "provision"]
+    environment:
+      CASHIER_DB_HOST: postgres
+      CASHIER_DB_PORT: "5432"
+      CASHIER_DB_USER: ${CASHIER_DB_USER:-cashier_service}
+      CASHIER_DB_PASSWORD: ${CASHIER_DB_PASSWORD:?Define CASHIER_DB_PASSWORD}
+      CASHIER_DB_NAME: ${CASHIER_DB_NAME:-saborfusion_cashier}
+      CASHIER_TEST_DB_NAME: ${CASHIER_TEST_DB_NAME:-saborfusion_cashier_test}
+      POSTGRES_USER: ${POSTGRES_USER:-saborfusion_dev}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-saborfusion}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  cashier-service:
+    <<: *service-defaults
+    image: saborfusion-cashier:dev
+    build:
+      context: .
+      dockerfile: services/cashier-service/Dockerfile
+      target: development
+    environment:
+      CASHIER_PORT: ${CASHIER_PORT:-3006}
+      CASHIER_DB_HOST: postgres
+      CASHIER_DB_PORT: "5432"
+      CASHIER_DB_USER: ${CASHIER_DB_USER:-cashier_service}
+      CASHIER_DB_PASSWORD: ${CASHIER_DB_PASSWORD:?Define CASHIER_DB_PASSWORD}
+      CASHIER_DB_NAME: ${CASHIER_DB_NAME:-saborfusion_cashier}
+      CASHIER_DATABASE_URL: postgresql://${CASHIER_DB_USER:-cashier_service}:${CASHIER_DB_PASSWORD:?Define CASHIER_DB_PASSWORD}@postgres:5432/${CASHIER_DB_NAME:-saborfusion_cashier}
+      CASHIER_ACCESS_KEY: ${CASHIER_ACCESS_KEY:?Define CASHIER_ACCESS_KEY}
+      CASHIER_ORDER_SERVICE_KEY: ${CASHIER_ORDER_SERVICE_KEY:?Define CASHIER_ORDER_SERVICE_KEY}
+      CASHIER_ALLOWED_ORIGINS: ${CASHIER_ALLOWED_ORIGINS:-http://127.0.0.1:5173,http://localhost:5173}
+      TABLE_STAFF_SERVICE_KEY: ${TABLE_STAFF_SERVICE_KEY:?Define TABLE_STAFF_SERVICE_KEY}
+      ORDER_SERVICE_URL: http://order-service:${ORDER_PORT:-3003}
+      TABLE_SERVICE_URL: http://table-service:${TABLE_PORT:-3002}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USER: ${RABBITMQ_USER:-saborfusion_dev}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Define RABBITMQ_PASSWORD}
+      RABBITMQ_VHOST: ${RABBITMQ_VHOST:-saborfusion}
+    ports:
+      - "127.0.0.1:${CASHIER_PORT:-3006}:${CASHIER_PORT:-3006}"
+    depends_on:
+      cashier-db-init:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+      order-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:' + process.env.CASHIER_PORT + '/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
 
   postgres:
     <<: *service-defaults
@@ -395,6 +535,7 @@ services:
       start_period: 40s
 
 volumes:
+  admin_uploads:
   postgres_data:
   redis_data:
   rabbitmq_data:

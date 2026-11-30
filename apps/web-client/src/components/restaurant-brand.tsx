@@ -1,0 +1,1 @@
+export function RestaurantBrand(){return <><span className="brand-emblem"><img src="/images/logo-sabor.jpg" alt="" width={2752} height={1536}/></span><span className="brand-wordmark">Saborfusión<small>Restaurant</small></span></>;}

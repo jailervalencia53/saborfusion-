@@ -1,118 +1,54 @@
-# Pedidos y autorización de clientes
+# Pedidos y pago previo
 
-Kitchen Service y su pase autenticado se incorporan en la [fase de cocina](kitchen-service.md). Las referencias a ausencia de cocina que siguen describen el alcance de la fase inicial de pedidos. El contrato actual permite a cocina iniciar preparación y marcar READY con versión y credencial interna, sin publicar ese contrato al navegador.
+Order Service (NestJS, TypeScript estricto y Prisma 7) posee `saborfusion_order`, con rol propio sin privilegios administrativos y base exclusiva `saborfusion_order_test`. Menu y Table se consultan por HTTP interno; no se comparten tablas. Checkout de demostración vive en este servicio para guardar pago, pedido y outbox con un único commit PostgreSQL.
 
-Order Service (NestJS, TypeScript estricto y Prisma 7) es propietario de `saborfusion_order`, con rol `order_service` sin privilegios administrativos. Su base de integración es `saborfusion_order_test`. No consulta tablas de Menu ni Table: utiliza HTTP interno. Menu Service no se modifica.
+## Operación actual
 
-## Iniciar desde PowerShell
+La guía [QR directo y pago previo](qr-payments.md) describe arranque, contratos y recuperación. El mozo abre la visita en `/mozo`; el cliente abre el QR vigente, añade platos, revisa la cotización y elige digital simulado o efectivo. Una solicitud pendiente no aparece en cocina. Solo pagar crea el pedido PENDING y publica `order.created` mediante outbox. El carrito se vacía después de recibir un resultado válido.
 
-```powershell
-Set-Location D:\saborfusion-restaurant
-node infrastructure/init-env.cjs
-npm.cmd ci
-docker compose config --quiet
-docker compose build order-service table-service api-gateway
-docker compose up -d --no-deps order-db-init
-docker compose wait order-db-init
-docker compose up -d --no-deps --wait --wait-timeout 180 order-service table-service api-gateway
-npm.cmd run dev:web
-```
+`POST /api/orders` conserva únicamente la recuperación de pedidos anteriores mediante su credencial y clave originales; no crea nuevos pedidos sin pagar. Devuelve 409 `PAYMENT_REQUIRED` para intentos nuevos. Los pedidos históricos se mantienen sin añadir pagos ficticios.
 
-El inicializador debe finalizar con 0. Solo crea bases/rol ausentes y verifica permisos; nunca elimina datos. Los servicios aplican migraciones aditivas al arrancar. No ejecutar `down -v`, `prisma migrate reset` ni recrear PostgreSQL. Para detener únicamente lo nuevo: `docker compose stop order-service`. Salud: `http://127.0.0.1:3003/health`. El healthcheck requiere PostgreSQL; el campo `outbox` puede estar pendiente con RabbitMQ desconectado, porque guardar pedidos no depende de que el broker esté disponible.
+Las credenciales asistidas anteriores permanecen en la API técnica `POST /api/admin/tables/:tableId/sessions/:sessionId/grants`, con Bearer `TABLE_ADMIN_API_KEY` y cuerpo `{ "fulfillment": "TAKEAWAY" }` o `DINE_IN`; requieren TABLE_ADMIN_ENABLED y una visita abierta. No hay formulario de códigos para clientes nuevos ni emisor en el panel del mozo. La interfaz normal utiliza QR; solo conserva acceso manual para recuperar intentos anteriores pendientes. El flujo público para llevar queda pendiente. Los clientes técnicos también deben pasar por checkout para crear pedidos nuevos.
 
-## Autorizar y confirmar
+## Datos y validaciones
 
-1. Abrir `http://127.0.0.1:5173/admin/tables`. Habilitar `TABLE_ADMIN_ENABLED=true` en el `.env` local si aún está deshabilitado; reiniciar solo Table Service. Usar `TABLE_ADMIN_API_KEY` en el formulario administrativo, nunca en el carrito.
-2. Abrir una sesión en la mesa verificada por el personal y pulsar **Autorizar cliente en mesa** o **Autorizar para llevar**. Se muestra una credencial aleatoria de 256 bits, únicamente una vez. Entregarla privadamente al cliente. Se guarda solo SHA-256 en Table Service y vence al expirar la sesión (`DINING_SESSION_TTL_MINUTES`, máximo 720 minutos).
-3. El cliente abre el QR vigente o explora la carta sin QR, agrega platos y observaciones y elige modalidad. **Para llevar también requiere autorización del personal vinculada a una sesión** en esta fase. Con QR la modalidad es en mesa. El código recibido determina la mesa y modalidad; no se aceptan IDs de mesa/sesión del navegador.
-4. Introducir el **código de cliente**, pulsar **Revisar pedido con el servidor**, revisar la cotización y **Confirmar pedido**. El resumen muestra identificador, mesa, modalidad, líneas, observaciones, total y `PENDING`. Solo una confirmación HTTP válida vacía el carrito. No hay envío a Kitchen Service ni cobro.
-5. Ante desconexión, usar **Reintentar mismo pedido**. Se reutilizan cuerpo y UUID originales. Incluso después de recargar se recupera el intento de `sessionStorage`; hay que reintroducir el mismo código, que nunca se persiste. Durante un resultado incierto se bloquean cambios y nuevos pedidos en esa pestaña. No borrar manualmente el intento ni abrir un pedido equivalente en otra pestaña antes de verificar con el personal.
-
-Si una cotización dejó de coincidir con el precio vigente, se rechaza con 409 y se requiere revisar otra. Productos retirados/agotados no se guardan. Las observaciones admiten 300 caracteres por línea y por pedido; 1–99 unidades, 1–50 productos distintos; no se admiten duplicados en la misma solicitud.
-
-## Contratos HTTP
-
-Todos los paths siguientes pasan por Gateway en `http://127.0.0.1:3000`. Las respuestas sensibles llevan `Cache-Control: no-store`.
-
-| Ruta | Autorización y propósito |
-| --- | --- |
-| `POST /api/orders/quote` | Bearer de cliente; valida sesión abierta y obtiene precios actuales |
-| `POST /api/orders` | Bearer de cliente + `Idempotency-Key` UUID; crea o recupera el mismo pedido |
-| `GET /api/orders/:id` | Bearer del mismo cliente emisor; otro cliente recibe 404, incluso en la misma mesa |
-| `PATCH /api/admin/orders/:id/status` | Clave de rol habilitado, nunca código de cliente |
-| `POST /api/admin/tables/:tableId/sessions/:sessionId/grants` | Clave administrativa de mesas; cuerpo `fulfillment` |
-| `POST /api/admin/tables/:tableId/sessions/:sessionId/grants/revoke` | Clave administrativa de mesas; revoca todos los códigos de esa sesión |
-
-Cotización:
-
-```json
-{"fulfillment":"DINE_IN","items":[{"productId":"UUID_DEL_PRODUCTO","quantity":2,"notes":"Sin cebolla"}],"notes":"Observación general opcional"}
-```
-
-Confirmación: mismo cuerpo más `quoteHash` recibido de `/quote`. La huella incluye identidad de cliente y snapshot de productos/precios; el servidor la recalcula, no confía en ella para fijar precios. La respuesta es `{ "order": { ... }, "replayed": false }`, o `true` en recuperación. Un UUID de idempotencia reutilizado con otra selección devuelve 409. Campos como `price`, `tableId`, `diningSessionId` o `status` son rechazados por DTO. GET devuelve el pedido con líneas históricas. 400: datos inválidos; 401: autorización ausente/vencida/revocada/sesión cerrada para crear; 404: pedido ajeno/inexistente; 409: precio/disponibilidad/idempotencia/transición; 502/503: dependencia no disponible. Un 5xx o timeout de creación puede tener resultado incierto: repetir la misma clave.
-
-Internamente Order envía `POST /internal/ordering/validate` a Table con `TABLE_ORDER_SERVICE_KEY` y cuerpo `{token,intent}`. `CREATE` exige sesión OPEN no vencida y mesa activa ocupada. `READ` permite recuperar pedidos de una sesión cerrada mientras la credencial siga vigente y no revocada; una sesión cerrada jamás permite crear otro. El Gateway no publica este endpoint ni conoce la clave interna. Cerrar/revocar QR impide nuevos pedidos; revocar códigos impide también lectura. No usar QR estático como credencial de pedido.
-
-## Dinero, persistencia y eventos
-
-Order conserva UUID, cliente autorizado, sesión, mesa, modalidad, estado, observaciones generales, fecha y total. OrderItem conserva producto, nombre y precio unitario histórico, cantidad, observaciones y subtotal. Los precios decimales del menú se convierten desde texto a céntimos sin multiplicar valores de punto flotante. PostgreSQL almacena importes `BIGINT`; el contrato JSON usa enteros seguros, en PEN. Cambiar el menú después no cambia el pedido guardado.
-
-Order, sus líneas y `OutboxEvent` se insertan en una transacción PostgreSQL. Una restricción única `(clientGrantId,idempotencyKey)` resuelve reintentos concurrentes. El trabajador de outbox bloquea filas con `FOR UPDATE SKIP LOCKED`, publica mensajes persistentes con `mandatory` y publisher confirms y marca `publishedAt` solo después del ACK del broker. Ante error conserva el evento y reintenta tras 5 segundos. El exchange tópico durable es `saborfusion.orders`, routing key y cola durable `order.created`. No existe consumidor de cocina. Payload v1 incluye `eventId`, tipo, fecha y snapshot del pedido; no incluye tokens.
-
-Entrega **al menos una vez**: un fallo entre ACK de RabbitMQ y commit de `publishedAt` puede repetir el evento. Futuros consumidores deben deduplicar por `eventId` (también AMQP `messageId`). El UUID de pedido y la idempotencia HTTP evitan duplicar pedidos; no prometen exactamente una entrega del evento. Referencias: [publisher confirms de RabbitMQ](https://www.rabbitmq.com/docs/confirms) y [ConfirmChannel de amqplib](https://amqp-node.github.io/amqplib/channel_api.html#confirmchannel).
+- Order conserva cliente, sesión, mesa/número, modalidad, estado, versión, observaciones, clave de idempotencia, huella y fechas. OrderItem guarda nombre histórico, cantidad, observaciones y céntimos enteros unitarios/subtotales.
+- Checkout guarda selección/cotización del servidor, método CASH/DEMO_DIGITAL, estado PENDING/PAID/CANCELLED/EXPIRED, vencimiento, total, efectivo/vuelto opcionales y el pedido único confirmado. `isDemo` es siempre verdadero por restricción SQL.
+- `SessionCheckoutGate` coordina cierre normal del mozo con creación y confirmación de pagos. Si ya está bloqueada, no acepta nuevas operaciones de esa visita.
+- Productos y precios se obtienen de Menu. La cotización se liga al cliente, modalidad, notas, líneas y total mediante hash. Se revalida al crear solicitud y al pagar; si cambia, se requiere cancelar y revisar de nuevo.
+- Se aceptan 1–50 productos distintos, 1–99 unidades por línea y hasta 300 caracteres de observaciones. Los DTO rechazan campos extra, precios enviados por el navegador, IDs arbitrarios y claves de idempotencia no UUID.
+- La credencial cliente se valida en Table para CREATE/READ. Para efectivo, Order usa la ruta interna autenticada de validación por grantId; no guarda el token de cliente. Una autorización incompleta se rechaza sin consultar pedidos con filtros vacíos.
 
 ## Estados y permisos
 
-`ORDER_ADMIN_ENABLED=false` por defecto. Al habilitarlo deben configurarse claves aleatorias **distintas** para cada rol, generadas localmente con `init-env.cjs`. No se incorporan al frontend ni a los QR.
+Los pedidos conservan PENDING, ACCEPTED, PREPARING, READY, DELIVERED y CANCELLED. Kitchen usa su contrato interno con versión y credencial separada para PENDING/ACCEPTED → PREPARING y PREPARING → READY. El mozo solo puede READY → DELIVERED en pedidos de mesa; no cancela ni modifica precios. La administración técnica de estados requiere claves por rol y está deshabilitada por defecto (`ORDER_ADMIN_ENABLED=false`).
 
-| Transición | Credencial |
-| --- | --- |
-| PENDING → ACCEPTED | `ORDER_MANAGER_API_KEY` |
-| PENDING / ACCEPTED / PREPARING / READY → CANCELLED | `ORDER_MANAGER_API_KEY` |
-| ACCEPTED → PREPARING → READY | `ORDER_PREPARER_API_KEY` |
-| READY → DELIVERED | `ORDER_DELIVERY_API_KEY` |
+Los endpoints `/api/orders/quote`, `/api/orders/checkouts*` y `/api/orders/:id` requieren Bearer de cliente y limitan respuestas a ese cliente. Las rutas `/api/staff/*` requieren el token temporal del mozo; las claves internas no se publican al navegador. `PATCH /api/admin/orders/:id/status` requiere la clave del rol habilitado.
 
-DELIVERED y CANCELLED son terminales. Las transiciones se serializan con bloqueo del pedido. Los clientes no pueden cambiar estados. Se preparan permisos para integraciones posteriores, sin construir Kitchen Service ni su pantalla.
+## Idempotencia y outbox
 
-## Verificación
+Una solicitud única combina clientGrantId e Idempotency-Key, con huella de selección/método. Reintentar conserva el resultado; cambiar el cuerpo con la misma clave da 409. El pago bloquea sesión y fila de solicitud: solo una confirmación crea el pedido. Una solicitud pagada devuelve ese pedido sin escribir otro evento. La cancelación compite bajo los mismos bloqueos.
+
+Pago PAID, Order/OrderItem y OutboxEvent `order.created` se escriben en la misma transacción. Si falla outbox se revierte el pago y el pedido. El publicador confirma en RabbitMQ antes de marcar publishedAt, con reintentos. Un fallo después de publicar puede repetir el evento; Kitchen deduplica por eventId/orderId. No es entrega exactamente una vez entre servicios.
+
+El contrato `order.created` versión 1 conserva `eventId`, `type`, `version`, `occurredAt` y snapshot del pedido; no incluye secretos ni datos bancarios. El contrato `order.ready` y los avisos de Notification siguen vigentes. Las solicitudes pendientes no publican ninguno de esos eventos.
+
+## Verificar
 
 ```powershell
-npm.cmd run build --workspace @saborfusion/order-service
-npm.cmd run build --workspace @saborfusion/table-service
-npm.cmd run build --workspace @saborfusion/api-gateway
-npm.cmd run build:web
-npm.cmd run test --workspace @saborfusion/order-service
 npm.cmd run test:order:integration
-npm.cmd run test --workspace @saborfusion/table-service
-npm.cmd run test:table:integration
-npm.cmd run test --workspace @saborfusion/api-gateway
-npm.cmd run test:web
-npm.cmd run test:web:browser -- --workers=1
-```
-
-Integración usa PostgreSQL exclusivo `_test` y dependencias HTTP controladas; fuerza caída del publicador, recuperación y rollback al fallar outbox. E2E usa Gateway/Menu/Table/Order/PostgreSQL/RabbitMQ reales en Edge escritorio y móvil emulado, pierde la primera respuesta después del commit y recupera el mismo pedido tras recarga. **Crea pedidos PENDING reales de demostración en mesa 01 y deja la sesión abierta**; no elimina pedidos ni cierra sesiones existentes. No ejecutar esa prueba sobre clientes atendidos. Trazas/capturas del flujo con códigos reales están deshabilitadas. `.cache/order-e2e.json` es un archivo local privado ignorado que permite la automatización; no compartirlo.
-
-Los identificadores y verificaciones sin credenciales quedan en `.cache/orders-verification.json`. Después de confirmar en navegador, comprobar su ID:
-
-```powershell
+npm.cmd test --workspace @saborfusion/order-service
+npm.cmd run test:web:browser -- --workers=1 e2e/orders.spec.ts
+node infrastructure/verify-checkout.cjs UUID_DE_LA_SOLICITUD
 node infrastructure/order-e2e.cjs verify UUID_DEL_PEDIDO
-docker compose ps -a
-Get-Content -Raw infrastructure/inspect-orders.sql | docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d saborfusion_order -v ON_ERROR_STOP=1'
 ```
 
-La herramienta `verify` es de desarrollo: comprueba persistencia, subtotales, total, unicidad de idempotencia y evento confirmado en outbox. Para consultar HTTP desde PowerShell sin escribir un secreto literal en el historial:
+Integración usa exclusivamente `_test`, dependencias HTTP controladas y fixtures propios; verifica rollback, outbox caído, idempotencia concurrente, pagos, permisos, expiración y barrera de cierre. El E2E usa PostgreSQL, RabbitMQ y servicios reales, pierde la respuesta de pago después del commit y recupera el mismo pedido. Selecciona una mesa libre con QR exportado vigente, verifica efectivo, entrega sus pedidos y cierra su propia visita; deja los registros como demostración. No ejecutarlo sobre mesas en atención.
 
-```powershell
-$clientCode = Read-Host 'Código de cliente' -MaskInput
-$orderId = Read-Host 'UUID del pedido'
-Invoke-RestMethod -Uri "http://127.0.0.1:3000/api/orders/$orderId" -Headers @{ Authorization = "Bearer $clientCode" }
-Remove-Variable clientCode
-```
+Salud: `http://127.0.0.1:3003/health`. Requiere PostgreSQL; `outbox: pending-or-idle` puede indicar broker desconectado sin impedir guardar el commit. Las migraciones son aditivas y se aplican al arrancar el contenedor. No usar reset ni eliminar volúmenes.
 
-`-MaskInput` requiere PowerShell 7; en Windows PowerShell 5.1 usar el formulario del carrito o introducir la credencial mediante `Read-Host -AsSecureString` y convertirla únicamente en memoria al formar el encabezado.
+## Límites
 
-## Límites pendientes
+Solo pagos de demostración: no hay proveedor bancario, webhook, cobro real, reembolso ni comprobante fiscal. Un QR copiado no demuestra presencia física; antes de uso público se necesita control adicional, HTTPS y personal con identidades individuales. El pago simulado no evita abuso. La lectura de pedidos sigue sujeta al vencimiento/revocación de la credencial, incluso después de pagar; si vence durante un resultado incierto, el personal debe verificar antes de repetir.
 
-El código es una credencial portadora: quien la copie puede realizar pedidos y leer los pedidos de ese cliente durante su vigencia. El personal debe verificar presencia/identidad antes de emitirlo. El QR estático no demuestra presencia física. Antes de publicar en Internet se necesitan Auth Service/identidades individuales de personal, HTTPS, protección de secretos y códigos, rate limiting distribuido, auditoría y estrategia de recuperación de pedidos tras expiración. Las claves de rol actuales son una protección verificable de desarrollo, no una gestión avanzada de usuarios.
-
-La validación de sesión y precio se repite inmediatamente antes de persistir, pero HTTP entre bases separadas no proporciona una transacción distribuida: una sesión puede cerrarse o un plato agotarse justo después de comprobarlo. Esta fase no reserva inventario ni capacidad. Resolver esa carrera con concesiones/reservas coordinadas antes de garantías operativas más fuertes. El bloqueo de intentos del navegador es por pestaña; borrar almacenamiento o emitir otra clave crea otra intención y no puede deduplicar decisiones humanas equivalentes. No hay pagos, facturación, IA ni cocina implementados.
+El cierre normal se coordina en Order antes de cerrar Table; mantenimiento administrativo y expiración automática quedan fuera de ese protocolo. La carta se revalida, pero no se reserva inventario ni se bloquea Menu durante el pago. Consultar las limitaciones detalladas y el procedimiento de recuperación en [qr-payments.md](qr-payments.md).

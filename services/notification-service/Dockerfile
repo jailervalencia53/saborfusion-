@@ -12,6 +12,7 @@ COPY --chown=node:node services/table-service/package.json ./services/table-serv
 COPY --chown=node:node services/order-service/package.json ./services/order-service/package.json
 COPY --chown=node:node services/kitchen-service/package.json ./services/kitchen-service/package.json
 COPY --chown=node:node services/notification-service/package.json ./services/notification-service/package.json
+COPY --chown=node:node packages/admin-security/package.json ./packages/admin-security/package.json
 RUN npm ci --include=dev --no-audit --no-fund
 COPY --chown=node:node infrastructure/notification-db.cjs ./infrastructure/notification-db.cjs
 COPY --chown=node:node services/notification-service ./services/notification-service

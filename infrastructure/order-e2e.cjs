@@ -4,12 +4,17 @@ require('dotenv').config({path:join(__dirname,'../.env'),quiet:true});
 const directory=join(__dirname,'../.cache');
 async function api(path,body){const response=await fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/api/admin/tables'+path,{method:body===undefined?'GET':'POST',headers:{Authorization:'Bearer '+process.env.TABLE_ADMIN_API_KEY,'Content-Type':'application/json'},...(body!==undefined?{body:JSON.stringify(body)}:{})});if(!response.ok)throw new Error('No se pudo preparar la sesión: HTTP '+response.status);return response.json();}
 async function prepare(){
- const tables=(await api('')).data;const table=tables.find(row=>row.number===1&&row.active);if(!table)throw new Error('Mesa 01 no disponible para prueba');
- let session=table.sessions.find(row=>row.status==='OPEN'&&new Date(row.expiresAt)>new Date());
- if(!session)session=await api('/'+table.id+'/sessions',{});
- const grant=await api(`/${table.id}/sessions/${session.id}/grants`,{fulfillment:'DINE_IN'});
- fs.mkdirSync(directory,{recursive:true});fs.writeFileSync(join(directory,'order-e2e.json'),JSON.stringify({token:grant.token,grantId:grant.grantId,tableNumber:table.number}),{mode:0o600});
- console.log('Sesión y código privado de prueba preparados para mesa 01. No se muestran credenciales.');
+ const tables=(await api('')).data;const index=JSON.parse(fs.readFileSync(join(__dirname,'../qr-exports/index.json'),'utf8'));let table,qrUrl;
+ for(const candidate of [...tables].reverse().filter(row=>row.active&&row.status==='AVAILABLE')){
+  const entry=index.tables.find(row=>row.number===candidate.number);if(!entry)continue;
+  const token=new URLSearchParams(new URL(entry.url).hash.slice(1)).get('qr');
+  const response=await fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/api/tables/resolve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token})});
+  if(response.ok()){table=candidate;qrUrl=entry.url;break;}
+ }
+ if(!table)throw new Error('Se necesita una mesa libre con QR vigente para la prueba');
+ const session=await api('/'+table.id+'/sessions',{});
+ fs.mkdirSync(directory,{recursive:true});fs.writeFileSync(join(directory,'order-e2e.json'),JSON.stringify({qrUrl,sessionId:session.id,tableNumber:table.number}),{mode:0o600});
+ console.log('Visita y QR de prueba preparados. No se muestran credenciales.');
 }
 async function verify(id){
  if(!/^[0-9a-f-]{36}$/.test(id||''))throw new Error('Identificador requerido');

@@ -1,0 +1,5 @@
+{
+ "extends":"../../tsconfig.base.json",
+ "compilerOptions":{"composite":true,"rootDir":"src","outDir":"dist","tsBuildInfoFile":"dist/tsconfig.tsbuildinfo","declaration":true,"sourceMap":true,"experimentalDecorators":true,"emitDecoratorMetadata":true,"types":["node"]},
+ "include":["src/**/*.ts"],"exclude":["node_modules","dist","test"]
+}

@@ -31,6 +31,11 @@ test('PostgreSQL conserva avisos, ignora duplicados concurrentes y pagina', asyn
     assert.equal(first.data.length, 100);
     assert.ok(first.next);
     assert.deepEqual((await reader.list(first.next)).data[0], event);
+    await writer.archive(event.eventId);assert.equal(await writer.insert(event),false);
+    const oldPage=await reader.list(first.next);assert.ok(!oldPage.data.some(e=>e.eventId===event.eventId));
+    assert.ok((await reader.query('SELECT archived_at FROM staff_notification WHERE event_id=$1',[event.eventId])).rows[0].archived_at);
+    await writer.archiveOrder(event.orderId);
+    assert.equal((await reader.query('SELECT count(*)::int AS n FROM staff_notification WHERE payload->>\'orderId\'=$1 AND archived_at IS NULL',[event.orderId])).rows[0].n,0);
   } finally {
     await Promise.all([writer.onModuleDestroy(), reader.onModuleDestroy()]);
     const client = new Client({

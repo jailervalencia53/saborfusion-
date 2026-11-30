@@ -10,6 +10,7 @@ export type Fulfillment = 'dine-in' | 'takeaway';
 export type Verification = 'pending' | 'checked' | 'unverified';
 export interface CartLine {
   productId: string;
+  imageUrl?:string|null;
   name: string;
   unitPriceCents: number;
   quantity: number;
@@ -59,7 +60,7 @@ export function cartReducer(state: CartState, action: CartAction): CartState {
       if (existing && existing.quantity >= MAX_QUANTITY) return announce(state, `El máximo es ${MAX_QUANTITY} unidades por plato.`);
       if (!existing && state.items.length >= MAX_LINES) return announce(state, `El carrito admite hasta ${MAX_LINES} platos distintos.`);
       const change = existing && existing.unitPriceCents !== price ? [`El precio de ${action.product.name} cambió de ${formatCents(existing.unitPriceCents)} a ${formatCents(price)}.`] : [];
-      const line: CartLine = { productId: action.product.id, name: action.product.name, unitPriceCents: price, quantity: (existing?.quantity ?? 0) + 1, notes: existing?.notes ?? '', available: true, verification: 'checked' };
+      const line: CartLine = { productId: action.product.id, imageUrl:action.product.imageUrl, name: action.product.name, unitPriceCents: price, quantity: (existing?.quantity ?? 0) + 1, notes: existing?.notes ?? '', available: true, verification: 'checked' };
       const items = existing ? state.items.map(item => item.productId === line.productId ? line : item) : [...state.items, line];
       return announce(withNotices({ ...state, items }, change), `${change.join(' ')} ${line.name} añadido al carrito. Cantidad: ${line.quantity}.`.trim());
     }
@@ -78,7 +79,7 @@ export function cartReducer(state: CartState, action: CartAction): CartState {
     }
     case 'clear': return announce({ ...state, items: [], notices: [] }, 'Carrito vaciado.');
     case 'notes': return { ...state, items: state.items.map(item => item.productId === action.id ? { ...item, notes: action.notes.slice(0, MAX_NOTES) } : item) };
-    case 'fulfillment': return announce({ ...state, fulfillment: action.value }, action.value === 'dine-in' ? 'Modalidad: para consumir en mesa. La asignación de mesa y el QR estarán disponibles después.' : 'Modalidad: para llevar.');
+    case 'fulfillment': return action.value===state.fulfillment?state:announce({ ...state, fulfillment: action.value }, action.value === 'dine-in' ? 'Modalidad: para consumir en mesa.' : 'Modalidad: para llevar.');
     case 'sync': {
       const messages: string[] = [];
       let changed = false;
@@ -95,9 +96,9 @@ export function cartReducer(state: CartState, action: CartAction): CartState {
           const price = priceToCents(result.product.price);
           if (item.unitPriceCents !== price) messages.push(`El precio de ${result.product.name} cambió de ${formatCents(item.unitPriceCents)} a ${formatCents(price)}.`);
           if (!item.available) messages.push(`${result.product.name} vuelve a estar disponible y se incluyó en el total.`);
-          next = { ...item, name: result.product.name, unitPriceCents: price, available: true, verification: 'checked' };
+          next = { ...item, imageUrl:result.product.imageUrl, name: result.product.name, unitPriceCents: price, available: true, verification: 'checked' };
         }
-        if (next.unitPriceCents !== item.unitPriceCents || next.available !== item.available || next.verification !== item.verification || next.name !== item.name) changed = true;
+        if (next.unitPriceCents !== item.unitPriceCents || next.available !== item.available || next.verification !== item.verification || next.name !== item.name || next.imageUrl !== item.imageUrl) changed = true;
         return next;
       });
       if (!changed) return state;
@@ -132,7 +133,7 @@ export function restoreCart(storage: StorageReader, now = Date.now()): CartState
       (stored.fulfillment !== 'dine-in' && stored.fulfillment !== 'takeaway') || !Array.isArray(stored.items) || stored.items.length > MAX_LINES || !stored.items.every(validLine) || new Set(stored.items.map(item => item.productId)).size !== stored.items.length) throw new Error('Carrito inválido');
     if (now - stored.savedAt > CART_TTL_MS) return announce(initial, 'El carrito temporal venció después de 24 horas de inactividad.');
     // Nunca confiar en la disponibilidad persistida: comprobar cada ID en la API.
-    const items: CartLine[] = stored.items.map(item => ({ productId: item.productId, name: item.name, unitPriceCents: item.unitPriceCents, quantity: item.quantity, notes: item.notes, available: item.available, verification: 'pending' }));
+    const items: CartLine[] = stored.items.map(item => ({ productId: item.productId, imageUrl:typeof item.imageUrl==='string'&&item.imageUrl.length<=2048?item.imageUrl:null, name: item.name, unitPriceCents: item.unitPriceCents, quantity: item.quantity, notes: item.notes, available: item.available, verification: 'pending' }));
     return { ...initial, items, fulfillment: stored.fulfillment };
   } catch { return announce(initial, 'No se pudo recuperar el carrito guardado. Puedes empezar una nueva selección.'); }
 }

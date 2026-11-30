@@ -20,8 +20,8 @@ test('carrito: cantidades, notas, persistencia, cambios del menú y confirmació
   await page.screenshot({ path: testInfo.outputPath('carrito-productos.png') });
   await drawer.getByLabel('Observaciones para Lomo saltado').fill('Sin cebolla, poco picante');
   await drawer.getByLabel('Para llevar', { exact: true }).check();
-  await expect(drawer.getByRole('button', { name: 'Confirmar pedido' })).toBeDisabled();
-  await expect(drawer.getByText(/El QR identifica la mesa/)).toBeVisible();
+  await expect(drawer.getByRole('button', { name: 'Continuar al pago simulado' })).toBeDisabled();
+  await expect(drawer.getByText(/Abre el QR de tu mesa para pedir sin códigos/)).toBeVisible();
   const bounds = await drawer.boundingBox();
   expect(bounds!.y).toBe(0);
   expect(bounds!.height).toBe(page.viewportSize()!.height);
@@ -33,7 +33,7 @@ test('carrito: cantidades, notas, persistencia, cambios del menú y confirmació
   await page.getByRole('button', { name: 'Abrir carrito, 2 productos' }).click();
   await expect(drawer.getByLabel('Observaciones para Lomo saltado')).toHaveValue('Sin cebolla, poco picante');
   await expect(drawer.getByLabel('Para llevar', { exact: true })).toBeChecked();
-  await expect(drawer.getByRole('button', { name: 'Confirmar pedido' })).toBeDisabled();
+  await expect(drawer.getByRole('button', { name: 'Continuar al pago simulado' })).toBeDisabled();
   await expect(drawer.locator('.cart-total strong')).toHaveText('S/ 76.00');
 
   const id = await page.evaluate(() => (JSON.parse(localStorage.getItem('saborfusion.cart.v1')!) as { items: { productId: string }[] }).items[0]!.productId);
@@ -50,9 +50,9 @@ test('carrito: cantidades, notas, persistencia, cambios del menú y confirmació
   await expect(drawer.getByText('No disponible · excluido del total', { exact: true })).toBeVisible();
   await expect(drawer.locator('.cart-total strong')).toHaveText('S/ 0.00');
   await expect(drawer.getByRole('button', { name: 'Aumentar cantidad de Lomo saltado' })).toBeDisabled();
-  await expect(drawer.getByRole('button', { name: 'Confirmar pedido' })).toBeDisabled();
+  await expect(drawer.getByRole('button', { name: 'Continuar al pago simulado' })).toBeDisabled();
   await drawer.getByRole('button', { name: 'Eliminar Lomo saltado' }).click();
-  await expect(drawer.getByRole('heading', { name: 'Una mesa por descubrir' })).toBeVisible();
+  await expect(drawer.getByRole('heading', { name: 'Tu pedido empieza aquí' })).toBeVisible();
   expect(await page.evaluate(() => (JSON.parse(localStorage.getItem('saborfusion.cart.v1')!) as { items: unknown[] }).items)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(writes).toEqual([]);

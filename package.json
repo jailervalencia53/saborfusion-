@@ -13,7 +13,7 @@
     "npm": ">=10"
   },
   "scripts": {
-    "dev:web": "npm run dev --workspace @saborfusion/web-client",
+    "dev:web": "npm run dev --workspace @saborfusion/web-client --",
     "build:web": "npm run build --workspace @saborfusion/web-client",
     "test:web": "npm run test --workspace @saborfusion/web-client",
     "test:web:browser": "npm run test:browser --workspace @saborfusion/web-client --",
@@ -48,10 +48,30 @@
     "kitchen:provision": "node infrastructure/kitchen-db.cjs provision",
     "kitchen:migrate": "node infrastructure/kitchen-db.cjs migrate",
     "test:kitchen:integration": "node infrastructure/kitchen-db.cjs test",
-    "dev:staff": "npm run dev --workspace @saborfusion/web-staff --",
-    "build:staff": "npm run build --workspace @saborfusion/web-staff",
+    "dev:staff": "npm run dev --workspace @saborfusion/web-client --",
+    "build:staff": "npm run build --workspace @saborfusion/web-client",
     "test:staff:browser": "npm run test:browser --workspace @saborfusion/web-staff --",
-    "test:notification": "npm run test --workspace @saborfusion/notification-service"
+    "test:notification": "npm run test --workspace @saborfusion/notification-service",
+    "admin:init": "node infrastructure/admin-init.cjs",
+    "personal:claves": "node infrastructure/personal-passwords.cjs",
+    "images:sync": "node infrastructure/images-sync.cjs",
+    "images:manifest": "node infrastructure/images-sync.cjs --manifest-only",
+    "test:images": "node --test infrastructure/test/images.test.cjs",
+    "test:admin:browser": "npm run build --workspace @saborfusion/api-gateway && npm run build --workspace @saborfusion/menu-service && npm run build --workspace @saborfusion/table-service && node infrastructure/admin-browser.cjs",
+    "test:feedback:browser": "npm run build --workspace @saborfusion/api-gateway && node infrastructure/billing-browser.cjs --feedback",
+    "test:accounts:browser": "npm run build --workspace @saborfusion/api-gateway && node infrastructure/billing-browser.cjs --accounts",
+    "test:billing:browser": "npm run build --workspace @saborfusion/api-gateway && node infrastructure/billing-browser.cjs",
+    "test:personal:browser": "npm run build --workspace @saborfusion/api-gateway && node infrastructure/personal-browser.cjs",
+    "cashier:provision": "node infrastructure/cashier-db.cjs provision",
+    "cashier:migrate": "node infrastructure/cashier-db.cjs migrate",
+    "build:cashier": "npm run build --workspace @saborfusion/cashier-service",
+    "test:cashier": "npm run test --workspace @saborfusion/cashier-service",
+    "test:cashier:integration": "node infrastructure/cashier-db.cjs test",
+    "test:cashier:e2e": "npm run build --workspace @saborfusion/order-service && npm run build:cashier && npm run build --workspace @saborfusion/api-gateway && node infrastructure/cashier-e2e.cjs",
+    "personal:provision": "node infrastructure/personal-db.cjs",
+    "test:admin:redesign": "npm run build --workspace @saborfusion/api-gateway && node infrastructure/admin-redesign-check.cjs",
+    "test:waiter:browser": "npm run build --workspace @saborfusion/order-service && npm run build --workspace @saborfusion/notification-service && npm run build --workspace @saborfusion/api-gateway && node infrastructure/waiter-browser.cjs",
+    "lan:configure": "node infrastructure/configure-lan.cjs"
   },
   "devDependencies": {
     "typescript": "5.9.3"

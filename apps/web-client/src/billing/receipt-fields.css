@@ -1,0 +1,11 @@
+.receipt-fields{display:grid;gap:.75rem;min-width:0;border:1px solid #d4b67b44;border-radius:14px;padding:1rem;background:#211b17;color:#f2e9da;color-scheme:dark}
+.receipt-fields legend{padding:0 .4rem;color:#d4b67b;font-size:.8rem}
+.receipt-fields label{display:grid;gap:.4rem;font-size:.75rem;color:#f2e9da}
+.receipt-fields :is(input,select){width:100%;min-height:44px;border:1px solid #d4b67b55;border-radius:9px;padding:.65rem;background:#15110f;color:#f2e9da;font:inherit}
+.receipt-fields option{background:#15110f;color:#f2e9da}
+.receipt-fields summary{cursor:pointer;padding:.35rem 0;min-height:36px;font-size:.75rem;color:#d4b67b}
+.receipt-fields details[open]{display:grid;gap:.7rem}
+.receipt-fields small{font-size:.65rem;color:#c6b6a2;line-height:1.7}
+.menu-theme .customer-receipt-dialog .billing-form :is(legend,label,small){color:#f2e9da}
+.menu-theme .customer-receipt-dialog .billing-form :is(fieldset,input,select){background:#211b17;color:#f2e9da}
+.menu-theme .customer-receipt-dialog .billing-form{padding:1rem;background:#211b17;border:1px solid #d4b67b44;border-radius:16px}

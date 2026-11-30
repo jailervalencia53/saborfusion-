@@ -1,49 +1,77 @@
-# Panel de mozos y avisos de cocina
+# Panel único del mozo
 
-El panel usa el rol `waiter` de Notification Service. Table Service conserva las mesas y sesiones, Order Service conserva los pedidos y sus transiciones, y Kitchen Service sigue operando el pase. Notification Service guarda los avisos en una base propia de PostgreSQL y no accede a las tablas de pedidos o mesas.
+La carta y el panel del mozo viven en `apps/web-client`. La URL del personal es **http://127.0.0.1:5173/mozo**. La ruta antigua `/admin/tables` conduce al mismo panel; ya no existe una interfaz administrativa de mesas. `apps/web-staff` solo conserva una redirección de compatibilidad y las pruebas de navegador.
 
-## Iniciar en Windows
+## Iniciar y acceder
 
-Con Docker Desktop iniciado, desde la raíz del proyecto:
+Con los servicios Docker en ejecución, desde PowerShell en `D:\saborfusion-restaurant`:
 
 ```powershell
-$env:Path += ';C:\Program Files\Docker\Docker\resources\bin'
-node infrastructure/init-env.cjs
-docker compose config --quiet
-docker compose build order-service table-service api-gateway notification-service
-docker compose up -d --no-deps --no-build --wait order-service table-service api-gateway
-docker compose up -d --no-build --wait notification-service
-npm.cmd run dev:staff
+npm.cmd run dev:web
 ```
 
-La secuencia presupone que PostgreSQL, RabbitMQ y los servicios del paso 8 ya están en ejecución. La instalación inicial completa se describe en el [README](../README.md). Abre **http://127.0.0.1:5175/** e introduce el valor local de `STAFF_ACCESS_KEY`. El panel usa el token de mozo en memoria. La clave de inicio no se incorpora al bundle. Las claves internas de mesas y pedidos se quedan en los contenedores. En esta etapa las sesiones duran hasta ocho horas, se revocan al salir y viven en una sola instancia de Notification Service.
+Abrir `/mozo` y utilizar `STAFF_ACCESS_KEY` del `.env` raíz. No utilizar `TABLE_ADMIN_API_KEY`. `dev:staff` inicia el mismo servidor; no ejecutar ambos comandos a la vez. Vite se detiene con Ctrl+C, no al cerrar el navegador.
 
-Para acceder desde una tablet, sirve el frontend en una dirección alcanzable en la red privada y autoriza su origen exacto en `STAFF_ALLOWED_ORIGINS`. Puedes ejecutar `npm.cmd run dev:staff -- --host 0.0.0.0` y abrir el puerto 5175 con la IP del equipo. Para desplegar, sirve el `dist` de `npm.cmd run build:staff` bajo HTTPS y enruta `/api/staff/*` al Gateway y `/staff/socket.io` al servicio de notificaciones, con soporte para WebSocket y conservación del encabezado Origin. Los orígenes del puerto de vista previa 4175 se autorizan explícitamente si se usa esa vista.
+La clave se intercambia por un token temporal de rol `waiter`, conservado solo en memoria. Las sesiones duran hasta ocho horas, se revocan al salir y pertenecen a una única instancia de Notification Service. Reiniciar ese servicio exige volver a ingresar. El acceso temporal deberá sustituirse por identidades individuales y permisos de Auth Service. Las claves internas nunca van en variables `VITE_*`, QR o almacenamiento del navegador.
 
-## Contrato y recuperación
+## Operación
 
-- Kitchen Service envía el cambio PREPARING → READY a Order Service. Order bloquea la fila, valida el cambio y escribe el aviso del pedido en el mismo commit. El mismo contrato se aplica si el rol preparador de Order marca listo un pedido de mesa.
-- El outbox publica de forma persistente en el exchange durable `saborfusion.orders`, con routing key `order.ready` y `messageId = eventId`. El contrato v1 contiene `eventId`, `type`, `version`, `occurredAt`, `orderId`, `tableId` y `tableNumber`. El contrato y la cola de `order.created` se mantienen.
-- La cola durable `staff.order.ready` permite que Order publique aunque Notification Service se reinicie. El consumidor valida el contrato y confirma el mensaje después de persistirlo. Una restricción única sobre el ID de evento hace idempotente la redelivery. Se reintenta si PostgreSQL no puede guardar el evento. Los avisos nuevos se emiten como `staff.ready` solo a la sala de mozos autenticados.
-- El socket autentica con `auth.token` y comprueba el origen de las conexiones de navegador. Al reconectar, la interfaz recupera páginas de avisos persistentes y deduplica por ID. El aviso de entrega actualiza las otras pantallas, y las mesas y pedidos se refrescan también por HTTP cada 15 segundos. Los pedidos ya READY antes de instalar este paso se ven en sus mesas con su estado real. Los avisos persistentes empiezan con los eventos emitidos desde este cambio.
-- `GET /api/staff/tables`, `GET /api/staff/tables/:id/orders` y `GET /api/staff/notifications` requieren el token de mozo. `PATCH /api/staff/orders/:id/deliver` solo ejecuta READY → DELIVERED para pedidos de mesa con el permiso interno de entrega. Los pedidos no tienen acceso a claves ni credenciales de clientes en la respuesta. Las rutas internas de mesas y pedidos usan credenciales distintas y no se publican en el Gateway.
-- La pantalla de avisos usa un contrato discriminado por tipo. Llamar al mozo y pedir la cuenta requieren sus propios contratos y endpoints antes de aparecer en el panel.
+1. Seleccionar una mesa disponible y activa, indicar personas entre 1 y su capacidad y pulsar **Abrir mesa**. El servidor valida la capacidad y guarda `guestCount` en PostgreSQL. La capacidad no se edita aquí. Las sesiones antiguas conservan personas sin registrar.
+2. Revisar los pedidos de **Visita actual**. **Pedidos anteriores** es historial de solo lectura, separado por identificador de sesión.
+3. Recibir avisos de cocina. El sonido es opcional y se activa mediante interacción. Un pedido READY permite **Marcar entregado** y **Confirmar entrega**; Order Service valida el cambio.
+4. En **Pagos pendientes**, comparar el identificador corto de la solicitud con la pantalla del cliente. Para efectivo, indicar el importe recibido en soles; el vuelto se calcula en céntimos. **Registrar efectivo** pide una segunda confirmación. Solo el mozo puede registrar efectivo; el cliente no puede marcarlo pagado. Los pagos digitales simulados los completa el cliente.
+5. **Cerrar mesa** pide confirmación y requiere que todos los pedidos de esa visita estén DELIVERED o CANCELLED y no haya solicitudes de pago vigentes. La interfaz bloquea durante errores o desconexión. El backend comprueba todas las páginas de pedidos y bloquea la creación/confirmación de pagos para esa visita antes de cerrar Table. Los pedidos de otras visitas no bloquean la actual.
 
-## Verificar el flujo
+No hay creación/configuración de mesas, edición de capacidad, emisión/revocación de QR ni generación de códigos de cliente en este panel. Las API administrativas técnicas siguen protegidas para mantenimiento. Este cambio no revoca QR o credenciales existentes.
 
-1. Usa una mesa libre y abre una sesión en [Administración de mesas](http://127.0.0.1:5173/admin/tables). Emite un código de cliente de consumo en mesa.
-2. Confirma un pedido desde la carta con ese código. En [Cocina](http://127.0.0.1:5174/), inicia la preparación y marca el pedido como listo.
-3. En [Mozos](http://127.0.0.1:5175/) verifica el aviso y abre la mesa para revisar productos, cantidades y observaciones. Activa el sonido si quieres oír nuevos avisos en vivo. Selecciona **Marcar entregado** y **Confirmar entrega**.
-4. Recarga el panel y vuelve a iniciar sesión. El pedido debe figurar como **Entregado** y el aviso debe seguir en el historial.
+El flujo QR ya evita códigos manuales para consumo en mesa. Los pagos son **de demostración**, incluido el registro de efectivo; no se conectan a bancos ni generan comprobantes fiscales. Consultar [QR y pagos](qr-payments.md). El acceso asistido para llevar conserva credenciales técnicas anteriores, sin emisor en este panel.
+
+## Contratos y permisos
+
+Todas las rutas requieren Bearer temporal del mozo, salvo la creación de sesión, que verifica la clave de acceso:
+
+| Ruta del Gateway | Función |
+| --- | --- |
+| `POST /api/staff/auth/session` | Ingresar con clave del mozo |
+| `DELETE /api/staff/auth/session` | Salir y revocar token |
+| `GET /api/staff/tables` | Mesas, capacidades y visitas actuales |
+| `POST /api/staff/tables/:id/sessions` | Abrir visita; cuerpo `{ "guestCount": 2 }` |
+| `POST /api/staff/tables/:id/sessions/:sessionId/close` | Cerrar visita sin pedidos pendientes |
+| `GET /api/staff/tables/:id/orders` | Pedidos de la mesa, con paginación |
+| `GET /api/staff/notifications` | Avisos persistentes, con paginación |
+| `PATCH /api/staff/orders/:id/deliver` | READY → DELIVERED |
+| `GET /api/staff/tables/:id/checkouts` | Solicitudes de pago vigentes, paginadas |
+| `POST /api/staff/checkouts/:id/confirm-cash` | Registrar efectivo; `{ "receivedCents": 5000 }` |
+
+Notification Service consulta Table y Order mediante HTTP interno. `TABLE_STAFF_SERVICE_KEY` solo permite leer; `TABLE_WAITER_SERVICE_KEY` permite abrir/cerrar y debe ser distinta de las claves de lectura, administración y pedidos. `ORDER_STAFF_SERVICE_KEY` permite consultar y entregar. Ninguna clave interna se expone al navegador. Un token de cocina no autoriza estas operaciones.
+
+Order Service usa una fila de bloqueo por sesión: creación de solicitudes, confirmación de pago y cierre toman el mismo bloqueo PostgreSQL. El cierre verifica pagos vigentes y pedidos no finalizados y bloquea nuevas confirmaciones antes de cerrar Table por HTTP. Si falla Table, la visita permanece bloqueada para nuevos pagos y el mozo debe reintentar el cierre; no se desbloquea a ciegas. No es una transacción distribuida. El mantenimiento administrativo directo y la expiración de Table quedan fuera de ese protocolo y no deben usarse para cerrar visitas en operación normal.
+
+## Avisos y recuperación
+
+Order guarda `order.ready` en su outbox al pasar PREPARING → READY. Publica mensajes persistentes en `saborfusion.orders`; la cola durable `staff.order.ready` permite recuperar avisos tras reinicios. Notification confirma después de persistir y deduplica por ID de evento en su propia base. No consulta directamente las tablas de otros servicios.
+
+Socket.IO usa `/staff/socket.io`, autentica `auth.token` y valida Origin. Eventos `staff.ready`, `staff.delivered` y `staff.tables-changed` actualizan las pantallas autenticadas. Tras reconexión se recuperan avisos por HTTP; también se consultan mesas y pedidos cada 15 segundos. Los avisos históricos permanecen después de entregar o cerrar una visita.
+
+## Tablet y despliegue
 
 ```powershell
+npm.cmd run dev:web -- --host 0.0.0.0
+```
+
+Abrir `http://IP_DEL_EQUIPO:5173/mozo` desde la misma red privada; `localhost` desde la tablet apunta a la propia tablet. Añadir ese origen exacto a `STAFF_ALLOWED_ORIGINS` del `.env` y aplicar con `docker compose up -d --no-deps notification-service`. Vite mantiene `/api` hacia Gateway y `/staff/socket.io` hacia Notification en el equipo servidor. Este proyecto no cambia Firewall ni configuraciones globales. Se necesita conectividad permitida al puerto 5173.
+
+Para despliegue, compilar con `npm.cmd run build:web`, servir `apps/web-client/dist` bajo HTTPS y configurar fallback de SPA para `/mozo`, proxy `/api` hacia Gateway y `/staff/socket.io` hacia Notification con WebSocket y encabezado Origin. Añadir el origen HTTPS exacto a la lista permitida. No publicar los puertos internos de bases y broker.
+
+## Pruebas
+
+```powershell
+npm.cmd run test:web
 npm.cmd run test:notification
-npm.cmd run test:integration --workspace @saborfusion/notification-service
-npm.cmd run test:order:integration
+npm.cmd run test:table:integration
 npm.cmd run test:staff:browser
 $env:STAFF_E2E_WRITE='1'
-npm.cmd run test:staff:browser
-Remove-Item Env:STAFF_E2E_WRITE
+try { npm.cmd run test:staff:browser } finally { Remove-Item Env:STAFF_E2E_WRITE }
 ```
 
-La prueba de navegador con escritura abre y cierra una sesión nueva en una mesa disponible y deja un pedido de prueba entregado con su aviso en el entorno local. Las pruebas de integración de Order y Notification usan bases exclusivas de pruebas.
+La prueba de escritura usa una mesa disponible, abre una visita, crea un pedido real de demostración, lo prepara, entrega y cierra; conserva pedido e historial. Emite el código de cliente por API solo como fixture del mecanismo previo. Las pruebas sin esa variable no crean pedidos. Ver [resultados comprobados](panel-mozo-verification-2026-11-29.md).

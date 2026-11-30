@@ -35,8 +35,21 @@ model Order {
  createdAt DateTime @default(now()) @db.Timestamptz(3)
  updatedAt DateTime @updatedAt @db.Timestamptz(3)
  items OrderItem[]
+ checkout Checkout?
+ statusEvents OrderStatusEvent[]
+ documents DocumentOrder[]
+ reviews CustomerReview[]
  @@unique([clientGrantId,idempotencyKey])
  @@index([diningSessionId,createdAt])
+}
+model OrderStatusEvent {
+ id String @id @db.Uuid
+ orderId String @db.Uuid
+ order Order @relation(fields:[orderId],references:[id],onDelete:Restrict)
+ status OrderStatus
+ version Int
+ occurredAt DateTime @db.Timestamptz(3)
+ @@unique([orderId,version])
 }
 model OrderItem {
  id String @id @db.Uuid
@@ -48,7 +61,43 @@ model OrderItem {
  quantity Int
  unitPriceCents BigInt
  subtotalCents BigInt
+ reviews CustomerReview[]
  @@unique([orderId,productId])
+}
+
+model CustomerReview {
+ id String @id @db.Uuid
+ grantId String @db.Uuid
+ sessionId String @db.Uuid
+ kind String @db.VarChar(16)
+ scopeId String @db.Uuid
+ orderId String @db.Uuid
+ order Order @relation(fields:[orderId],references:[id],onDelete:Restrict)
+ itemId String? @db.Uuid
+ item OrderItem? @relation(fields:[itemId],references:[id],onDelete:Restrict)
+ productId String? @db.Uuid
+ stars Int
+ comment String @default("") @db.VarChar(1000)
+ status String @default("PENDING") @db.VarChar(16)
+ idempotencyKey String @db.Uuid
+ requestHash String @db.Char(64)
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
+ audit ReviewAudit[]
+ @@unique([grantId,kind,scopeId])
+ @@unique([grantId,idempotencyKey])
+ @@index([productId,status])
+ @@index([status,createdAt])
+}
+model ReviewAudit {
+ id String @id @db.Uuid
+ reviewId String @db.Uuid
+ review CustomerReview @relation(fields:[reviewId],references:[id],onDelete:Restrict)
+ actor String @db.VarChar(128)
+ fromStatus String @db.VarChar(16)
+ toStatus String @db.VarChar(16)
+ reason String @db.VarChar(300)
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
+ @@index([reviewId,createdAt])
 }
 model OutboxEvent {
  id String @id @db.Uuid
@@ -60,4 +109,187 @@ model OutboxEvent {
  attempts Int @default(0)
  nextAttemptAt DateTime @default(now()) @db.Timestamptz(3)
  @@index([publishedAt,nextAttemptAt])
+}
+enum CheckoutMethod {
+ DEMO_DIGITAL
+ CASH
+}
+enum CheckoutStatus {
+ PENDING
+ PAID
+ CANCELLED
+ EXPIRED
+}
+model Checkout {
+ id String @id @db.Uuid
+ clientGrantId String @db.Uuid
+ diningSessionId String @db.Uuid
+ tableId String @db.Uuid
+ tableNumber Int
+ method CheckoutMethod
+ settledMethod String? @db.VarChar(8)
+ status CheckoutStatus @default(PENDING)
+ isDemo Boolean @default(true)
+ totalCents BigInt
+ receivedCents BigInt?
+ changeCents BigInt?
+ request Json
+ snapshot Json
+ requestHash String @db.Char(64)
+ idempotencyKey String @db.Uuid
+ expiresAt DateTime @db.Timestamptz(3)
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
+ paidAt DateTime? @db.Timestamptz(3)
+ orderId String? @unique @db.Uuid
+ order Order? @relation(fields:[orderId],references:[id],onDelete:Restrict)
+ documentPayment DocumentPayment?
+ sharedCharge SharedCharge?
+ @@unique([clientGrantId,idempotencyKey])
+ @@index([tableId,status,expiresAt])
+ @@index([diningSessionId,status])
+}
+model SessionCheckoutGate {
+ sessionId String @id @db.Uuid
+ blocked Boolean @default(false)
+}
+
+enum DemoDocumentKind {
+ BOLETA
+ FACTURA
+ PREBILL
+}
+enum DemoDocumentStatus {
+ ISSUED
+ VOID
+}
+model DemoDocument {
+ id String @id @db.Uuid
+ kind DemoDocumentKind
+ series String @db.VarChar(24)
+ number BigInt
+ status DemoDocumentStatus @default(ISSUED)
+ ownerGrantId String? @db.Uuid
+ diningSessionId String @db.Uuid
+ tableId String @db.Uuid
+ tableNumber Int
+ totalCents BigInt
+ paidCents BigInt
+ balanceCents BigInt
+ snapshot Json
+ issuedAt DateTime @db.Timestamptz(3)
+ actorScope String @db.VarChar(150)
+ idempotencyKey String @db.Uuid
+ requestHash String @db.Char(64)
+ payments DocumentPayment[]
+ orders DocumentOrder[]
+ audit DocumentAudit[]
+ sharedPayments SharedDocumentPayment[]
+ @@unique([series,number])
+ @@unique([actorScope,idempotencyKey])
+ @@index([ownerGrantId,issuedAt])
+ @@index([diningSessionId,issuedAt])
+ @@index([issuedAt,id])
+}
+
+model SharedCharge {
+ id String @id @db.Uuid
+ checkout Checkout @relation(fields:[id],references:[id],onDelete:Restrict)
+ sessionId String @db.Uuid
+ tableId String @db.Uuid
+ tableNumber Int
+ ownerGrantId String @db.Uuid
+ totalCents BigInt
+ status String @default("OPEN") @db.VarChar(16)
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
+ units SharedUnit[]
+ @@index([sessionId,status])
+}
+model SharedUnit {
+ id String @id @db.Uuid
+ chargeId String @db.Uuid
+ charge SharedCharge @relation(fields:[chargeId],references:[id],onDelete:Restrict)
+ productId String @db.Uuid
+ name String @db.VarChar(150)
+ ordinal Int
+ priceCents BigInt
+ allocations SharedAllocation[]
+ @@unique([chargeId,productId,ordinal])
+}
+model SharedPart {
+ id String @id @db.Uuid
+ sessionId String @db.Uuid
+ planId String @db.Uuid
+ creatorGrantId String @db.Uuid
+ ownerGrantId String? @db.Uuid
+ method String? @db.VarChar(16)
+ receipt Json?
+  receivedCents BigInt?
+  changeCents BigInt?
+ status String @default("AVAILABLE") @db.VarChar(16)
+ amountCents BigInt
+ expiresAt DateTime @db.Timestamptz(3)
+ paidAt DateTime? @db.Timestamptz(3)
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
+ allocations SharedAllocation[]
+ document SharedDocumentPayment?
+ @@index([sessionId,status,expiresAt])
+}
+model SharedAllocation {
+ partId String @db.Uuid
+ unitId String @db.Uuid
+ part SharedPart @relation(fields:[partId],references:[id],onDelete:Restrict)
+ unit SharedUnit @relation(fields:[unitId],references:[id],onDelete:Restrict)
+ amountCents BigInt
+ @@id([partId,unitId])
+}
+model SharedOperation {
+ id String @id @db.Uuid
+ sessionId String @db.Uuid
+ actor String @db.VarChar(150)
+ key String @db.Uuid
+ hash String @db.Char(64)
+ action String @db.VarChar(24)
+ result Json
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
+ @@unique([actor,key])
+ @@index([sessionId,createdAt])
+}
+model SharedDocumentPayment {
+ id String @id @db.Uuid
+ documentId String @db.Uuid
+ document DemoDocument @relation(fields:[documentId],references:[id],onDelete:Restrict)
+ partId String @unique @db.Uuid
+ part SharedPart @relation(fields:[partId],references:[id],onDelete:Restrict)
+ amountCents BigInt
+}
+model DocumentSequence {
+ series String @id @db.VarChar(24)
+ value BigInt @default(0)
+}
+model DocumentPayment {
+ id String @id @db.Uuid
+ documentId String @db.Uuid
+ document DemoDocument @relation(fields:[documentId],references:[id],onDelete:Restrict)
+ checkoutId String @unique @db.Uuid
+ checkout Checkout @relation(fields:[checkoutId],references:[id],onDelete:Restrict)
+ amountCents BigInt
+}
+model DocumentOrder {
+ documentId String @db.Uuid
+ orderId String @db.Uuid
+ document DemoDocument @relation(fields:[documentId],references:[id],onDelete:Restrict)
+ order Order @relation(fields:[orderId],references:[id],onDelete:Restrict)
+ @@id([documentId,orderId])
+ @@index([orderId])
+}
+model DocumentAudit {
+ id String @id @db.Uuid
+ documentId String @db.Uuid
+ document DemoDocument @relation(fields:[documentId],references:[id],onDelete:Restrict)
+ action String @db.VarChar(24)
+ actorRole String @db.VarChar(16)
+ actorId String @db.VarChar(128)
+ reason String? @db.VarChar(300)
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
+ @@index([documentId,createdAt])
 }

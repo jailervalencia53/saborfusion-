@@ -1,0 +1,6 @@
+{
+  "name": "@saborfusion/admin-security",
+  "version": "0.1.0",
+  "private": true,
+  "main": "password.cjs"
+}

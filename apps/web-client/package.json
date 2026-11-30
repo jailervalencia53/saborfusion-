@@ -9,7 +9,9 @@
     "typecheck": "tsc --build",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:browser": "playwright test"
+    "test:browser": "playwright test",
+    "predev": "node ../../infrastructure/images-sync.cjs --optional",
+    "prebuild": "node ../../infrastructure/images-sync.cjs --optional"
   },
   "dependencies": {
     "@fontsource/cormorant-garamond": "5.3.0",
@@ -22,7 +24,8 @@
     "lucide-react": "1.77.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "tailwind-merge": "3.7.1"
+    "tailwind-merge": "3.7.1",
+    "socket.io-client": "4.8.4"
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",

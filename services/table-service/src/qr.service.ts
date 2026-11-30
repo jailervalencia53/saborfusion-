@@ -26,8 +26,8 @@ export class QrService {
     }).join('');
     return `<g fill="#4A2C1D" transform="translate(${(800 - pen * scale) / 2},${baseline})">${paths}</g>`;
   }
-  async render(number: number, token: string) {
-    const url = new URL(this.config.getOrThrow<string>('TABLE_PUBLIC_MENU_URL'));
+  async render(number: number, token: string,base?:string) {
+    const url = new URL(base??this.config.getOrThrow<string>('TABLE_PUBLIC_MENU_URL'));
     url.hash = new URLSearchParams({ qr: token }).toString();
     const rawQr = await QRCode.toBuffer(url.toString(), { type: 'png', width: 640, margin: 4, errorCorrectionLevel: 'M', color: { dark: '#4A2C1D', light: '#EFE2CF' } });
     // Letras como trazados: no requiere fuentes instaladas en Windows o Docker.
@@ -45,7 +45,7 @@ export class QrService {
       doc.font(this.headingFont).fontSize(32).text(`Mesa ${tableLabel(number)}`, 30, 120, { align: 'center' });
       doc.image(rawQr, (doc.page.width - 280) / 2, 175, { width: 280, height: 280 });
       doc.font(this.interfaceFont).fontSize(13).text('Escanea para descubrir nuestra carta', 30, 480, { align: 'center' });
-      doc.fontSize(10).text('Los pedidos y el envio a cocina aun no estan disponibles.', 30, 512, { align: 'center' });
+      doc.fontSize(10).text('El personal debe abrir la mesa para activar pedidos.', 30, 512, { align: 'center' });
       doc.end();
     });
     return { url: url.toString(), pngBase64: png.toString('base64'), pdfBase64: pdf.toString('base64'), tableNumber: number };

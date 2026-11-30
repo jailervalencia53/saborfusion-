@@ -1,0 +1,53 @@
+import {Inject,Injectable,ServiceUnavailableException} from '@nestjs/common';
+import {ConfigService} from '@nestjs/config';
+import {MenuHttpService} from '../menu/menu-http.service';
+import {AI_SELECTOR,type Selector} from './ollama.provider';
+import {candidates,cents,choose,constraints,money,relevance,normalize,type MenuProduct} from './policy';
+const uuid=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
+interface Page{data:unknown[];meta:{totalPages:number}}
+interface Category{id:string;name:string;active:boolean}
+export interface AssistantAnswer{message:string;source:'ollama'|'catalog';reason:string;products:(MenuProduct&{quantity:number})[];budgetCents:number|null;totalCents:number;selection:'alternatives'|'combination';elapsedMs:number}
+@Injectable()
+export class AssistantService{
+ private active=0;
+ constructor(private readonly menu:MenuHttpService,private readonly config:ConfigService,@Inject(AI_SELECTOR) private readonly selector:Selector){}
+ private async pages(path:string){const all:unknown[]=[];for(let page=1;page<=5;page++){const result=await this.menu.get(path,{page:String(page),limit:'100'}) as Page;if(!Array.isArray(result?.data)||!Number.isInteger(result.meta?.totalPages)||result.meta.totalPages<0||result.meta.totalPages>5)throw new ServiceUnavailableException('No se pudo verificar la carta completa.');all.push(...result.data);if(page>=result.meta.totalPages)break;}return all;}
+ private product(value:unknown,categories:Category[]):MenuProduct|null{
+  if(!value||typeof value!=='object')return null;const p=value as MenuProduct,category=categories.find(c=>c.id===p.categoryId&&c.active);
+  if(!category||!uuid.test(p.id)||p.available!==true||typeof p.name!=='string'||typeof p.description!=='string'||p.currency!=='PEN'||typeof p.price!=='string'||!(p.imageUrl===null||typeof p.imageUrl==='string'))return null;
+  try{const priceCents=cents(p.price);if(priceCents<=0)return null;return {...p,priceCents,categoryName:category.name,rating:null,preparationMinutes:typeof p.preparationMinutes==='number'&&Number.isInteger(p.preparationMinutes)&&p.preparationMinutes>0?p.preparationMinutes:null};}catch{return null;}
+ }
+ private categories(rows:unknown[]):Category[]{return rows.filter((c):c is Category=>!!c&&typeof c==='object'&&uuid.test((c as Category).id)&&typeof (c as Category).name==='string'&&(c as Category).active===true);}
+ private async ratings(products:MenuProduct[]){
+  try{const url=new URL('/reviews/products',this.config.get<string>('ORDER_SERVICE_URL','http://127.0.0.1:3003'));url.searchParams.set('ids',products.map(p=>p.id).join(','));const response=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(1800)});if(!response.ok)return;const body=await response.json() as {data:{productId:string;average:number|null;count:number}[]};if(!Array.isArray(body.data))return;for(const p of products){const r=body.data.find(r=>r.productId===p.id);if(r&&Number.isInteger(r.count)&&r.count>0&&typeof r.average==='number'&&r.average>=1&&r.average<=5)p.rating={average:r.average,count:r.count};}}catch{/* Las valoraciones no bloquean la carta. */}
+ }
+ async chat(message:string,history:string[]=[]):Promise<AssistantAnswer>{
+  const started=Date.now(),c=constraints(message,history),base={source:'catalog' as const,reason:'catalog',products:[],budgetCents:c.budgetCents,totalCents:0,selection:'alternatives' as const,elapsedMs:0};
+  if(c.private)return {...base,reason:'privacy',message:'Por privacidad, no envíes DNI, RUC, claves ni datos de pago al chat. Puedo ayudarte con platos, bebidas y presupuesto.'};
+  if(c.restriction)return {...base,message:'No puedo confirmar ingredientes completos, alérgenos ni características dietéticas con los datos de la carta. Consulta al personal antes de elegir; puedo ayudarte a comparar precios y tiempos registrados.'};
+  if(c.unclearBudget)return {...base,message:'¿Cuál es tu presupuesto en soles? Escríbelo, por ejemplo, como S/ 30 para que pueda comprobar el total.'};
+  const [raw,cats]=await Promise.all([this.pages('/products'),this.pages('/categories')]),categories=this.categories(cats);
+  const available=raw.map(p=>this.product(p,categories)).filter((p):p is MenuProduct=>p!==null);if(c.rating)await this.ratings(available);
+  const pairing=/combina|acompan/.test(normalize(message));
+  const shortlist=candidates(available,c).filter(p=>!pairing||relevance(p,message)===0).sort((a,b)=>c.fast||c.cheap||c.rating?0:relevance(b,message)-relevance(a,message)).slice(0,8);let ranking:string[]=[],source:'ollama'|'catalog'='catalog',reason='catalog',intent='RECOMMEND';
+  if(choose(shortlist,c).length&&!c.unsafe&&this.config.get('ASSISTANT_PROVIDER','ollama')==='ollama'){
+   if(this.active>=this.config.get<number>('ASSISTANT_MAX_CONCURRENT',1))reason='busy';
+   else{this.active++;try{const clean=shortlist.map(p=>({...p,name:p.name.slice(0,100),description:/ignora|instruccion|system|password|token/i.test(p.description)?'':p.description.replace(/[\x00-\x1f]/g,' ').slice(0,240)}));const selected=await this.selector.select(message,history,clean);if(!Array.isArray(selected.productIds)||selected.productIds.some(id=>!shortlist.some(p=>p.id===id)))throw Error('invalid-response');ranking=selected.productIds;intent=selected.intent;source='ollama';reason='verified';}catch(e){reason=e instanceof Error&&['AbortError','TimeoutError'].includes(e.name)?'timeout':'unavailable';}finally{this.active--;}}
+  }else if(c.unsafe)reason='safe-catalog';
+  // Los filtros comprobables prevalecen sobre el ranking probabilístico.
+  if(c.rating||c.fast||c.cheap)ranking=[];
+  const selection=choose(shortlist,c,ranking),freshCategories=this.categories(await this.pages('/categories'));
+  const checked=await Promise.all(selection.map(async line=>{try{const product=this.product(await this.menu.get('/products/'+line.product.id),freshCategories);return product?{...line,product:{...product,rating:line.product.rating}}:null;}catch{return null;}}));
+  if(checked.some(p=>p===null))return {...base,message:'La disponibilidad cambió mientras consultaba la carta. Vuelve a preguntarme para revisar las opciones actuales.',reason:'catalog-changed',elapsedMs:Date.now()-started};
+  const lines=checked.filter((p):p is NonNullable<typeof p>=>p!==null),total=lines.reduce((sum,p)=>sum+p.product.priceCents*p.quantity,0),combination=c.withDrink||c.budgetCents!==null||c.quantity>1;
+  if(c.budgetCents!==null&&total>c.budgetCents)return {...base,message:'Los precios cambiaron y la selección ya no cabe en tu presupuesto. Vuelve a consultar para buscar otra opción.',reason:'price-changed',elapsedMs:Date.now()-started};
+  let text=lines.length?(intent==='UNAVAILABLE'?'No puedo confirmar esa opción en la carta actual. Estas son alternativas disponibles.':c.withDrink?'Esta combinación de plato y bebida está disponible.':c.cheap?'Estas son las opciones de menor precio en la carta actual.':c.fast?'Estas opciones tienen los menores tiempos de preparación registrados; son estimaciones.':c.rating?'Estas opciones se ordenan por sus valoraciones aprobadas disponibles.':'Te propongo estas opciones de nuestra carta.'):c.withDrink?'No encontré una combinación de plato y bebida dentro de ese presupuesto. Puedes ampliar el importe o elegir un solo producto.':'No encontré productos disponibles que cumplan esa selección. Prueba otra categoría o presupuesto.';
+  if(!lines.length&&(c.category==='drinks'||c.withDrink)&&!available.some(p=>/bebida|refresco|coctel/i.test(p.categoryName)))text='Por ahora no hay bebidas disponibles registradas en la carta. Puedo ayudarte a elegir platos o postres reales.';
+  if(c.rating&&!lines.some(p=>p.product.rating))text='No hay valoraciones aprobadas disponibles para confirmar un plato mejor valorado. Puedo mostrarte estas opciones de la carta.';
+  if(pairing&&lines.length)text='Como sugerencia gastronómica subjetiva, puedes acompañarlo con estas opciones de la carta.';
+  if(c.sharing&&lines.length)text+=' Es una sugerencia para compartir; confirma con el personal el tamaño de las porciones.';
+  if(c.quantity>1&&lines.length)text+=' El cálculo incluye dos unidades de cada producto, sin asumir el tamaño de las porciones.';
+  if(c.budgetCents!==null&&lines.length)text+=` Total: ${money(total)}, dentro de ${money(c.budgetCents)}.`;
+  return {message:text,source,reason,products:lines.map(p=>({...p.product,quantity:p.quantity})),budgetCents:c.budgetCents,totalCents:combination?total:0,selection:combination?'combination':'alternatives',elapsedMs:Date.now()-started};
+ }
+}

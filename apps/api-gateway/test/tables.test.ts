@@ -45,4 +45,11 @@ describe('Gateway HTTP de mesas', () => {
     assert.deepEqual(JSON.parse(body),{number:11,capacity:8});
     await request(server).patch('/api/admin/tables/not-uuid').set('Authorization','Bearer correct-key').send({capacity:4}).expect(400);
   });
+  it('vincula una credencial de cliente al QR sin aceptar mesa o sesión del navegador',async()=>{
+    const input={qrToken:token,clientToken:'b'.repeat(64)};
+    await request(server).post('/api/tables/customer-session').send(input).expect(200).expect('Cache-Control','no-store');
+    assert.equal(path,'/public/qr/customer-session');assert.deepEqual(JSON.parse(body),input);
+    await request(server).post('/api/tables/customer-session').send({...input,tableId:'forged'}).expect(400);
+    await request(server).post('/api/tables/customer-session').send({qrToken:'invalid',clientToken:token}).expect(400);
+  });
 });

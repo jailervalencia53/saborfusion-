@@ -17,13 +17,13 @@ test('QR real identifica mesa y sesión sin permitir asignación manual ni pedid
   await page.goto(url.toString());
   await expect(page.getByRole('heading',{name:`Mesa ${context.table.label} · ${context.table.capacity} personas`})).toBeVisible();
   await expect(page.getByText(/Para consumir en mesa ·/)).toBeVisible();
-  await page.getByRole('link',{name:'Ver la carta'}).click();
+  await page.getByRole('link',{name:'CONOCE LA CARTA'}).click();
   expect(new URL(page.url()).hash).toBe(new URL(qr.url).hash);
   await page.getByRole('searchbox').fill('lomo');
   await page.getByRole('button',{name:'Agregar Lomo saltado al carrito'}).click();
   await page.getByRole('button',{name:'Abrir carrito, 1 producto'}).click();
   const drawer=page.getByRole('dialog');
-  await expect(drawer.getByRole('button',{name:'Confirmar pedido'})).toBeDisabled();
+  await expect(drawer.getByRole('button',{name:'Continuar al pago simulado'})).toBeDisabled();
   await expect(drawer.getByLabel('Para consumir en mesa',{exact:true})).toBeChecked();
   await expect(drawer.getByLabel('Para llevar',{exact:true})).toBeDisabled();
   await page.screenshot({path:testInfo.outputPath('mesa-qr.png')});

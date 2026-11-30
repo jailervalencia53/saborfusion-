@@ -6,10 +6,12 @@
   "scripts": {
     "build": "tsc --build",
     "start": "node dist/main.js",
-    "test": "npm run build && node --test test/unit.test.cjs",
-    "test:integration": "npm run build && node --test test/integration.test.cjs"
+    "test": "npm run build && node --test test/unit.test.cjs test/tables.test.cjs test/customer.test.cjs",
+    "test:integration": "npm run build && node --test --test-concurrency=1 test/integration.test.cjs test/attention.test.cjs"
   },
   "dependencies": {
+    "class-transformer": "0.5.1",
+    "class-validator": "0.14.2",
     "@nestjs/common": "11.2.11",
     "@nestjs/core": "11.2.11",
     "@nestjs/platform-express": "11.2.11",

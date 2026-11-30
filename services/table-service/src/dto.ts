@@ -2,6 +2,7 @@ import { IsBoolean, IsIn, IsInt, Matches, Max, Min, ValidateIf } from 'class-val
 import { QR_TOKEN_PATTERN } from './security';
 const present = (_object: unknown, value: unknown): boolean => value !== undefined;
 export class ResolveQrDto { @Matches(QR_TOKEN_PATTERN) token!: string; }
+export class QrStatusDto { @IsBoolean() active!:boolean; }
 export class CreateTableDto {
   @IsInt() @Min(1) @Max(999) number!: number;
   @IsInt() @Min(1) @Max(30) capacity!: number;

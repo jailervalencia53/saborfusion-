@@ -126,10 +126,19 @@ describe('Menu HTTP + PostgreSQL real', () => {
     await request(server).post('/admin/categories').set('Authorization', auth).send({ name: category.name }).expect(409);
     await request(server).post('/admin/products').set('Authorization', auth).send({ ...body, categoryId: category.id }).expect(409);
     await request(server).post('/admin/products').set('Authorization', auth).send({ ...body, categoryId: randomUUID() }).expect(400);
-    await request(server).delete('/admin/categories/' + category.id).set('Authorization', auth).expect(409);
+    await request(server).post('/admin/categories').set('Authorization', auth).send({ name: category.name.toUpperCase() }).expect(409);
     await request(server).patch('/admin/products/' + randomUUID()).set('Authorization', auth).send({ price: '10.00' }).expect(404);
   });
-  it('ejecuta PATCH y DELETE, actualiza marcas de tiempo y conserva la integridad referencial', async () => {
+  it('asocia fotos locales automáticamente solo cuando imageUrl sigue vacío',async()=>{
+    const auto='/admin/products/'+product.id+'/image-auto';
+    await request(server).post(auto).set('Authorization',auth).send({imageUrl:'/images/platos/lomo-saltado.png'}).expect(201);
+    await request(server).post(auto).set('Authorization',auth).send({imageUrl:'/images/platos/otra.webp'}).expect(201);
+    assert.equal((await prisma.product.findUniqueOrThrow({where:{id:product.id}})).imageUrl,'/images/platos/lomo-saltado.png');
+    await request(server).patch('/admin/products/'+product.id).set('Authorization',auth).send({imageUrl:'/images/platos/causa-lime%C3%B1a.jpg'}).expect(200);
+    await request(server).post(auto).set('Authorization',auth).send({imageUrl:'/images/platos/../../secret.png'}).expect(400);
+    await request(server).patch('/admin/products/'+product.id).set('Authorization',auth).send({imageUrl:'javascript:alert(1)'}).expect(400);
+  });
+  it('ejecuta PATCH y archivado, actualiza marcas de tiempo y conserva productos', async () => {
     const before = await prisma.product.findUniqueOrThrow({ where: { id: product.id } });
     const response = await request(server).patch('/admin/products/' + product.id).set('Authorization', auth).send({ price: '26.10', available: false }).expect(200);
     assert.equal((response.body as Entity).price, '26.10');
@@ -138,9 +147,10 @@ describe('Menu HTTP + PostgreSQL real', () => {
     await request(server).get('/products/' + product.id).expect(404);
     await request(server).patch('/admin/categories/' + hiddenCategory.id).set('Authorization', auth).send({ active: true, description: 'Actualizada' }).expect(200);
     await request(server).delete('/admin/products/' + product.id).set('Authorization', auth).expect(200);
-    await request(server).delete('/admin/products/' + product.id).set('Authorization', auth).expect(404);
-    await prisma.product.deleteMany({ where: { categoryId: category.id } });
+    await request(server).delete('/admin/products/' + product.id).set('Authorization', auth).expect(200);
+    assert.equal((await prisma.product.findUniqueOrThrow({where:{id:product.id}})).available,false);
     await request(server).delete('/admin/categories/' + category.id).set('Authorization', auth).expect(200);
+    assert.equal((await prisma.category.findUniqueOrThrow({where:{id:category.id}})).active,false);
   });
   it('PostgreSQL impide precios y tiempos inválidos aunque se omita el DTO', async () => {
     await assert.rejects(prisma.product.create({ data: { categoryId: hiddenCategory.id, name: prefix + '-constraint', description: 'Demo', price: '-1.00', preparationMinutes: 10 } }));

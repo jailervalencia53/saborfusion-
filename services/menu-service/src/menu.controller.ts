@@ -2,6 +2,8 @@ import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query
 import { AdminGuard } from './admin.guard';
 import { CreateCategoryDto, CreateProductDto, PaginationDto, ProductQueryDto, UpdateCategoryDto, UpdateProductDto } from './dto';
 import { MenuService } from './menu.service';
+import { Matches } from 'class-validator';
+class AutoImageDto { @Matches(/^\/images\/platos\/(?:[\w-]|%[\da-fA-F]{2})+\.(?:jpe?g|png|webp)$/i) imageUrl!:string; }
 
 @Controller()
 export class MenuController {
@@ -23,6 +25,7 @@ export class AdminMenuController {
   @Get('products') products(@Query() query: ProductQueryDto) { return this.menu.products(query, false); }
   @Get('products/:id') product(@Param('id', new ParseUUIDPipe()) id: string) { return this.menu.product(id, false); }
   @Post('products') createProduct(@Body() body: CreateProductDto) { return this.menu.createProduct(body); }
+  @Post('products/:id/image-auto') autoImage(@Param('id',new ParseUUIDPipe()) id:string,@Body() body:AutoImageDto){return this.menu.associateImage(id,body.imageUrl);}
   @Patch('products/:id') updateProduct(@Param('id', new ParseUUIDPipe()) id: string, @Body() body: UpdateProductDto) { return this.menu.updateProduct(id, body); }
   @Delete('products/:id') deleteProduct(@Param('id', new ParseUUIDPipe()) id: string) { return this.menu.deleteProduct(id); }
 }

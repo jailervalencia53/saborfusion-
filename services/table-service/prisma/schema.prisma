@@ -24,6 +24,8 @@ model Table {
   status      TableStatus @default(AVAILABLE)
   active      Boolean @default(true)
   qrTokenHash String? @unique @db.Char(64)
+  qrArchive String?
+  qrActive Boolean @default(true)
   createdAt   DateTime @default(now()) @db.Timestamptz(3)
   updatedAt   DateTime @updatedAt @db.Timestamptz(3)
   sessions    DiningSession[]
@@ -38,6 +40,7 @@ model DiningSession {
   openedAt  DateTime @default(now()) @db.Timestamptz(3)
   closedAt  DateTime? @db.Timestamptz(3)
   expiresAt DateTime @db.Timestamptz(3)
+  guestCount Int?
   grants    OrderingGrant[]
 
   @@index([tableId, openedAt])
@@ -48,6 +51,7 @@ model OrderingGrant {
   diningSessionId String @db.Uuid
   session DiningSession @relation(fields: [diningSessionId], references: [id], onDelete: Restrict)
   tokenHash String @unique @db.Char(64)
+  sourceQrHash String? @db.Char(64)
   fulfillment String @db.VarChar(12)
   expiresAt DateTime @db.Timestamptz(3)
   revokedAt DateTime? @db.Timestamptz(3)

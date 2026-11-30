@@ -46,3 +46,4 @@ Thumbs.db
 *.local
 
 services/kitchen-service/src/generated/
+services/*/src/generated/

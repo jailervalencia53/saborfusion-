@@ -49,8 +49,8 @@ describe('Carrito en la carta', () => {
     const stored = JSON.parse(localStorage.getItem(CART_STORAGE_KEY)!) as { items: { notes: string; quantity: number }[]; fulfillment: string };
     expect(stored.items[0]).toMatchObject({ notes: 'Sin cebolla, poco picante', quantity: 2 });
     expect(stored.fulfillment).toBe('takeaway');
-    expect(within(drawer).getByRole('button', { name: 'Confirmar pedido' })).toBeDisabled();
-    expect(within(drawer).getByText(/El QR identifica la mesa/)).toBeInTheDocument();
+    expect(within(drawer).getByRole('button', { name: 'Revisar pedido' })).toBeDisabled();
+    expect(within(drawer).getByText(/Abre el QR de tu mesa para pedir sin códigos/)).toBeInTheDocument();
     expect(fetchMock.mock.calls.every(([, init]) => !init?.method || init.method === 'GET')).toBe(true);
   });
   it('añade desde detalle y conserva el carrito al volver a montar la aplicación', async () => {
@@ -75,7 +75,7 @@ describe('Carrito en la carta', () => {
     await screen.findByRole('button', { name: 'Abrir carrito, 1 producto' });
     let drawer = await openCart(user);
     await user.click(within(drawer).getByRole('button', { name: 'Eliminar Lomo saltado' }));
-    expect(within(drawer).getByRole('heading', { name: 'Una mesa por descubrir' })).toBeInTheDocument();
+    expect(within(drawer).getByRole('heading', { name: 'Tu pedido empieza aquí' })).toBeInTheDocument();
     await user.click(within(drawer).getByRole('button', { name: 'Explorar la carta' }));
     await user.click(add);
     await screen.findByRole('button', { name: 'Abrir carrito, 1 producto' });
@@ -106,7 +106,7 @@ describe('Carrito en la carta', () => {
     expect(await within(drawer).findByText('No disponible · excluido del total')).toBeInTheDocument();
     expect(drawer.querySelector('.cart-total strong')).toHaveTextContent('S/ 0.00');
     expect(within(drawer).getByRole('button', { name: 'Aumentar cantidad de Lomo saltado' })).toBeDisabled();
-    expect(within(drawer).getByRole('button', { name: 'Confirmar pedido' })).toBeDisabled();
+    expect(within(drawer).getByRole('button', { name: 'Revisar pedido' })).toBeDisabled();
   });
   it('rechaza productos no disponibles tanto en tarjeta como al revisar una tarjeta desactualizada', async () => {
     current.available = false;
@@ -131,11 +131,11 @@ describe('Carrito en la carta', () => {
     const drawer = await openCart(user);
     expect(await within(drawer).findByText('No se pudo verificar con el menú')).toBeInTheDocument();
     expect(drawer.querySelector('.cart-total strong')).toHaveTextContent('S/ 0.10');
-    expect(within(drawer).getByRole('button', { name: 'Confirmar pedido' })).toBeDisabled();
+    expect(within(drawer).getByRole('button', { name: 'Revisar pedido' })).toBeDisabled();
     detailStatus = 200;
-    await user.click(within(drawer).getByRole('button', { name: 'Actualizar precios y disponibilidad' }));
+    await user.click(within(drawer).getByRole('button', { name: 'Actualizar carta' }));
     await waitFor(() => expect(within(drawer).getByRole('button', { name: 'Aumentar cantidad de Lomo saltado' })).toBeEnabled());
-    expect(within(drawer).getByRole('button', { name: 'Confirmar pedido' })).toBeDisabled();
+    expect(within(drawer).getByRole('button', { name: 'Revisar pedido' })).toBeDisabled();
   });
   it('valida el almacenamiento al cargar y no confía en la disponibilidad guardada', async () => {
     const state = { ...emptyCart(), items: [{ productId: current.id, name: current.name, unitPriceCents: 10, quantity: 2, notes: 'Sin sal', available: true, verification: 'checked' as const }] };

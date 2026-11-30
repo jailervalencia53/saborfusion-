@@ -7,6 +7,7 @@ ENV NODE_ENV=development
 COPY --chown=node:node package.json package-lock.json ./
 COPY --chown=node:node apps/api-gateway/package.json ./apps/api-gateway/package.json
 COPY --chown=node:node services/menu-service/package.json ./services/menu-service/package.json
+COPY --chown=node:node packages/admin-security/package.json ./packages/admin-security/package.json
 RUN npm ci --include=dev --no-audit --no-fund
 COPY --chown=node:node tsconfig.base.json tsconfig.json ./
 COPY --chown=node:node infrastructure ./infrastructure
