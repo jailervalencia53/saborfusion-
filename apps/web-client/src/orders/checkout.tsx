@@ -1,3 +1,4 @@
+import { paymentMethodLabel, simulatedPaymentMethods } from '@/billing/payment-methods';
 import {ReceiptFields,receiptInput,type ReceiptInput} from '@/billing/receipt-fields';
 import { billingRequest } from '@/billing/api';
 import { useEffect, useState } from 'react';
@@ -20,7 +21,7 @@ export function Checkout({onSuccess}:{onSuccess:(order:Order)=>void}){
   const [receipt,setReceipt]=useState<ReceiptInput>({kind:'BOLETA'});
   const [manualToken,setManualToken]=useState('');const token=dining.status==='none'?manualToken:customer.token;
   const [quote,setQuote]=useState<Quote|null>(null);const [quotedInput,setQuotedInput]=useState('');
-  const [method,setMethod]=useState<PaymentMethod>('DEMO_DIGITAL');
+  const [method,setMethod]=useState<PaymentMethod>('YAPE');
   const [pending,setPending]=useState<PendingOrder|null>(loadPending);
   const [payment,setPayment]=useState<PaymentRequest|null>(null);const [busy,setBusy]=useState(false);const [error,setError]=useState('');
   const input={fulfillment:cart.state.fulfillment==='dine-in'?'DINE_IN' as const:'TAKEAWAY' as const,items:cart.state.items.map(item=>({productId:item.productId,quantity:item.quantity,notes:item.notes}))};
@@ -112,13 +113,16 @@ export function Checkout({onSuccess}:{onSuccess:(order:Order)=>void}){
     <small className="checkout-demo-note">Pago de demostración. No se realizan cobros bancarios.</small>
     {pending?<>
       <p role="status">{payment?payment.method==='CASH'?'Esperando la confirmación del efectivo por el personal. Tu selección todavía no se ha enviado a cocina.':'La selección está lista para un pago digital simulado. Todavía no se ha enviado a cocina.':'Hay un intento pendiente. Recupera el mismo pago antes de modificar tu carrito.'}</p>
-      {payment&&<div className="cart-notice"><strong>Solicitud {payment.id.slice(0,8)} · Mesa {String(payment.tableNumber).padStart(2,'0')}</strong><p>Total: {formatCents(payment.totalCents)}</p><p>Vence: {new Date(payment.expiresAt).toLocaleTimeString('es-PE',{hour:'2-digit',minute:'2-digit'})}</p></div>}
-      {payment?.method==='DEMO_DIGITAL'&&<Button disabled={busy||!tokenValid} onClick={()=>void action('demo-pay')}>Simular pago digital</Button>}
+      {payment&&<div className="cart-notice"><strong>Solicitud {payment.id.slice(0,8)} · Mesa {String(payment.tableNumber).padStart(2,'0')}</strong><p>Método: {paymentMethodLabel(payment.method)}</p><p>Total: {formatCents(payment.totalCents)}</p><p>Vence: {new Date(payment.expiresAt).toLocaleTimeString('es-PE',{hour:'2-digit',minute:'2-digit'})}</p></div>}
+      {payment&&payment.method!=='CASH'&&<Button disabled={busy||!tokenValid} onClick={()=>void action('demo-pay')}>Simular pago digital</Button>}
       {payment?.status==='PENDING'&&<Button variant="outline" disabled={busy||!tokenValid} onClick={()=>void share()}>Compartir selección y dividir el pago</Button>}
       <Button variant="outline" disabled={busy||!tokenValid} onClick={()=>void recover()}>{busy?'Consultando…':'Recuperar estado del pago'}</Button>
       {pending.checkoutId&&<Button variant="ghost" disabled={busy||!tokenValid} onClick={()=>void action('cancel')}>Cancelar solicitud de pago</Button>}
     </>:<>
-      <fieldset className="fulfillment payment-options" disabled={busy}><legend>¿Cómo deseas pagar?</legend><label><input type="radio" name="payment-method" checked={method==='DEMO_DIGITAL'} onChange={()=>setMethod('DEMO_DIGITAL')}/>Digital simulado</label><label><input type="radio" name="payment-method" checked={method==='CASH'} onChange={()=>setMethod('CASH')}/>Efectivo con el personal</label></fieldset>
+      <fieldset className="fulfillment payment-options" disabled={busy}><legend>¿Cómo deseas pagar?</legend>{simulatedPaymentMethods.map(option=><label key={option}>
+        <input type="radio" name="payment-method" checked={method===option} onChange={()=>setMethod(option)}/>
+        {paymentMethodLabel(option)}
+      </label>)}<label><input type="radio" name="payment-method" checked={method==='CASH'} onChange={()=>setMethod('CASH')}/>Efectivo con el personal</label></fieldset>
       {quoteValid&&<ReceiptFields value={receipt} onChange={setReceipt} disabled={busy}/>}
       {quoteValid&&<p className="checkout-confirmed" role="status">Total confirmado <strong>{formatCents(quote.totalCents)}</strong>{quote.totalCents!==cart.total&&<span>El importe actualizado difiere del carrito. Revisa los precios antes de continuar.</span>}</p>}
       {!quoteValid?<Button className="confirm-cart" disabled={!canReview||busy} onClick={()=>void review()}>{busy?'Validando...':'Revisar pedido'}</Button>:<Button className="confirm-cart" disabled={busy||!canReview} onClick={()=>void begin()}>{busy?'Preparando...':method==='CASH'?'Solicitar pago en efectivo':'Continuar al pago simulado'}</Button>}

@@ -101,6 +101,29 @@ it('caja registra tarjeta simulada en el propietario y la entrega repetida no du
  assert.equal(await db.orderStatusEvent.count({where:{orderId:id,status:'DELIVERED'}}),1);
 });
 
+it('Plin se guarda en los aportes del cliente y cuando Caja confirma el cobro', async () => {
+  await share(2);
+  const {parts}=await plan({mode:'EQUAL',people:2});
+  const firstId=parts[0]!.id, secondId=parts[1]!.id;
+  await pay(firstId,token,'PLIN');
+  assert.equal(await db.order.count({where:{diningSessionId:visit}}),0);
+  await req('post','/account/parts/'+secondId+'/reserve',{method:'CASH'},second).expect(201);
+  await cashier('parts/'+secondId+'/settle',{method:'PLIN'}).expect(201);
+  assert.equal(await db.order.count({where:{diningSessionId:visit}}),1);
+  const payments=await db.sharedPart.findMany({where:{id:{in:[firstId,secondId]}}});
+  assert.equal(payments.length,2);
+  assert.ok(payments.every(row=>row.method==='PLIN'&&row.status==='PAID'));
+  assert.equal(await db.sharedDocumentPayment.count({where:{partId:{in:[firstId,secondId]}}}),2);
+
+  const body={fulfillment:'DINE_IN',items:[{productId:product,quantity:1,notes:''}]};
+  const quote=await req('post','/orders/quote',body).expect(201);
+  const opened=await req('post','/orders/checkouts',{...body,quoteHash:quote.body.quoteHash,method:'CASH'}).expect(201);
+  const paid=await cashier('checkouts/'+opened.body.checkout.id+'/settle',{method:'PLIN'}).expect(201);
+  assert.equal(paid.body.checkout.settledMethod,'PLIN');
+  const tracking=await req('get','/orders/'+paid.body.order.id+'/tracking').expect(200);
+  assert.equal(tracking.body.payment.method,'PLIN');
+});
+
 it('efectivo confirmado por caja emite una boleta del aporte y no duplica al competir con mozo',async()=>{
  await share();const {parts}=await plan();const id=parts[0]!.id;
  await req('post',`/account/parts/${id}/reserve`,{method:'CASH',receipt:{kind:'BOLETA',dni:'12345678'}}).expect(201);

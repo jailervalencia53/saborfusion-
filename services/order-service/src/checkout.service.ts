@@ -97,7 +97,12 @@ export class CheckoutService {
       return {row:paid,replayed:false};
     });return this.result(result.row,result.replayed);
   }
-  async demoPay(id:string,token:string){const access=await this.upstream.access(token,'READ');return this.pay(id,'DEMO_DIGITAL',access.grantId);}
+  async demoPay(id:string,token:string){
+    const access=await this.upstream.access(token,'READ');
+    const row=await this.find(id,access.grantId);
+    if(row.method==='CASH')throw new ConflictException('El efectivo requiere confirmación del personal.');
+    return this.pay(id,row.method,access.grantId);
+  }
   async cancel(id:string,token:string){
     const access=await this.upstream.access(token,'READ');const row=await this.find(id,access.grantId);
     const cancelled=await this.db.$transaction(async tx=>{

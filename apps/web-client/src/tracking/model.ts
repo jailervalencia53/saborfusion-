@@ -1,3 +1,4 @@
+import { isPaymentMethod, type PaymentMethod } from '@/billing/payment-methods';
 export const statuses=['PENDING','ACCEPTED','PREPARING','READY','DELIVERED','CANCELLED'] as const;
 export type Status=typeof statuses[number];
 export const statusLabels:Record<Status,string>={PENDING:'Confirmado',ACCEPTED:'Aceptado por el restaurante',PREPARING:'En preparación',READY:'Listo',DELIVERED:'Entregado',CANCELLED:'Cancelado'};
@@ -6,7 +7,7 @@ export interface TrackedOrder {
   items:{productId:string;name:string;quantity:number;notes:string;unitPriceCents:number;subtotalCents:number}[];
   history:{id:string;status:Status;version:number;occurredAt:string}[];
   kitchen:{available:boolean;received:boolean;receivedAt:string|null};
-  payment:{method:'CASH'|'DEMO_DIGITAL'|'SHARED';isDemo:true;paidAt:string;totalCents:number}|null;
+  payment:{method:PaymentMethod|'SHARED';isDemo:true;paidAt:string;totalCents:number}|null;
 }
 export function presentationStatus(order:TrackedOrder){return ['PENDING','ACCEPTED'].includes(order.status)&&order.kitchen.received?'Recibido en cocina':statusLabels[order.status];}
 const uuid=(value:unknown):value is string=>typeof value==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value);
@@ -17,7 +18,7 @@ export function validTrackedOrder(value:unknown):value is TrackedOrder{
   if(!row.items.every(item=>uuid(item.productId)&&typeof item.name==='string'&&typeof item.notes==='string'&&Number.isInteger(item.quantity)&&item.quantity>0&&item.quantity<=99&&Number.isSafeInteger(item.unitPriceCents)&&item.unitPriceCents>0&&Number.isSafeInteger(item.subtotalCents)&&item.subtotalCents===item.quantity*item.unitPriceCents)||row.items.reduce((sum,item)=>sum+item.subtotalCents,0)!==row.totalCents)return false;
   if(!row.history.every(event=>uuid(event.id)&&statuses.includes(event.status)&&Number.isInteger(event.version)&&event.version>=0&&event.version<=row.version&&date(event.occurredAt))||new Set(row.history.map(event=>event.version)).size!==row.history.length)return false;
   if(!row.kitchen||typeof row.kitchen.available!=='boolean'||typeof row.kitchen.received!=='boolean'||row.kitchen.receivedAt!==null&&!date(row.kitchen.receivedAt)||row.kitchen.receivedAt!==null&&!row.kitchen.received)return false;
-  return row.payment===null||!!row.payment&&['CASH','DEMO_DIGITAL','SHARED'].includes(row.payment.method)&&row.payment.isDemo===true&&date(row.payment.paidAt)&&row.payment.totalCents===row.totalCents;
+  return row.payment===null||!!row.payment&&(row.payment.method==='SHARED'||isPaymentMethod(row.payment.method))&&row.payment.isDemo===true&&date(row.payment.paidAt)&&row.payment.totalCents===row.totalCents;
 }
 export function mergeSnapshot(previous:TrackedOrder|undefined,incoming:TrackedOrder):TrackedOrder{
   if(!previous)return incoming;

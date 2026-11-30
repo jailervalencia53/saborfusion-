@@ -1,3 +1,4 @@
+import { paymentMethodLabel } from '../payment-methods';
 import { Injectable } from '@nestjs/common';
 import PDFDocument from 'pdfkit';
 import { readFileSync } from 'node:fs';
@@ -47,7 +48,7 @@ export class BillingPdf {
   write('Subtotal: '+money(snapshot.totalCents));write('Total registrado: '+money(snapshot.totalCents),ticket?12:15,true);
   write('Pagos confirmados de demostración: '+money(snapshot.paidCents));
   if(row.kind==='PREBILL')write('Saldo pendiente / por confirmar: '+money(snapshot.balanceCents),ticket?11:13,true);
-  for(const payment of snapshot.payments)write(`${payment.method==='CASH'?'Efectivo registrado por el mozo':payment.method==='YAPE'?'Yape simulado':payment.method==='CARD'?'Tarjeta simulada':'Digital simulado'} · ${money(payment.amountCents)} · ${date(payment.paidAt)} · Pago ${payment.checkoutId.slice(0,8)}`,ticket?8:9);
+  for(const payment of snapshot.payments)write(`${payment.method==='CASH'?'Efectivo registrado por el mozo':paymentMethodLabel(payment.method)} · ${money(payment.amountCents)} · ${date(payment.paidAt)} · Pago ${payment.checkoutId.slice(0,8)}`,ticket?8:9);
   for(const note of snapshot.notes)write(note,ticket?7.5:9);
   write('No enviado a SUNAT. No acredita identidad, estado de RUC ni tratamiento tributario.',ticket?7.5:9);
   const pages=doc.bufferedPageRange();

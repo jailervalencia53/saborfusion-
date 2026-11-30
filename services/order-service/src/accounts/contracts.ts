@@ -1,3 +1,4 @@
+import { settlementMethods, type SettlementMethod } from '../payment-methods';
 import { ArrayMaxSize,ArrayMinSize,IsArray,IsIn,IsInt,IsOptional,IsUUID,Max,Min,MinLength,MaxLength,IsString,ValidateNested } from 'class-validator';
 import {Type} from 'class-transformer';
 import {IssueDocumentDto} from '../billing/contracts';
@@ -7,7 +8,7 @@ export class PlanDto {
  @IsOptional() @IsInt() @Min(1) @Max(100000000) amountCents?:number;
  @IsOptional() @IsArray() @ArrayMinSize(1) @ArrayMaxSize(100) @IsUUID('all',{each:true}) unitIds?:string[];
 }
-export class ReserveDto { @IsIn(['CASH','YAPE','CARD']) method!:'CASH'|'YAPE'|'CARD'; @IsOptional() @ValidateNested() @Type(()=>IssueDocumentDto) receipt?:IssueDocumentDto; }
+export class ReserveDto { @IsIn(settlementMethods) method!:SettlementMethod; @IsOptional() @ValidateNested() @Type(()=>IssueDocumentDto) receipt?:IssueDocumentDto; }
 export class ReasonDto { @IsString() @MinLength(10) @MaxLength(300) reason!:string; }
 export class EndPaymentDto { @IsIn([false]) enabled!:boolean; }
 export function equalParts(total:bigint,people:number){

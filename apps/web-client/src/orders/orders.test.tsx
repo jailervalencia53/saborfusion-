@@ -19,7 +19,7 @@ beforeEach(()=>{
  localStorage.clear();sessionStorage.clear();sends.length=0;fail=false;unavailable=false;malformed=false;paid=false;cancelled=false;expired=false;key='';method='DEMO_DIGITAL';diningStatus='OPEN';window.history.replaceState({},'','/');
  vi.stubGlobal('fetch',vi.fn<typeof fetch>(async(input,init)=>{
   const url=String(input);
-  if(url.includes('/documents')){const document={id:paymentId,kind:'BOLETA',label:'DEMO-BOLETA-00000001',status:'ISSUED',tableNumber:1,issuedAt:order.createdAt,totalCents:'1010',paidCents:'1010',balanceCents:'0'};if(url.startsWith('/api/documents/'))return json({...document,snapshot:{version:1,isDemo:true,receiver:null,orders:[order],lines:[{orderId:id,name:product.name,quantity:1,notes:'',source:'ORDER',unitPriceCents:'1010',subtotalCents:'1010'}],payments:[{method:'DEMO_DIGITAL',amountCents:'1010',paidAt:order.createdAt}],notes:[],legacyUnverifiedCents:'0'}});return json({data:[document],options:{dniRequired:false,dniThresholdCents:'0',facturaAddressRequired:false},expiresAt:quote.expiresAt});}
+  if(url.includes('/documents')){const document={id:paymentId,kind:'BOLETA',label:'DEMO-BOLETA-00000001',status:'ISSUED',tableNumber:1,issuedAt:order.createdAt,totalCents:'1010',paidCents:'1010',balanceCents:'0'};if(url.startsWith('/api/documents/'))return json({...document,snapshot:{version:1,isDemo:true,receiver:null,orders:[order],lines:[{orderId:id,name:product.name,quantity:1,notes:'',source:'ORDER',unitPriceCents:'1010',subtotalCents:'1010'}],payments:[{method,amountCents:'1010',paidAt:order.createdAt}],notes:[],legacyUnverifiedCents:'0'}});return json({data:[document],options:{dniRequired:false,dniThresholdCents:'0',facturaAddressRequired:false},expiresAt:quote.expiresAt});}
   if(url.endsWith('/tables/resolve'))return json({table:{number:1,label:'01',capacity:4},session:{status:diningStatus,expiresAt:quote.expiresAt},fulfillment:'dine-in',orderingEnabled:false});
   if(url.endsWith('/tables/customer-session'))return json({grantId,tableNumber:1,fulfillment:'DINE_IN',expiresAt:quote.expiresAt});
   if(url.endsWith('/orders/quote'))return unavailable?json({message:'Producto agotado'},409):json(quote,201);
@@ -47,8 +47,25 @@ async function begin(qr=true,cash=false){const ctx=await start(qr);await ctx.use
 it('valida persistencia del pago y conserva la clave de idempotencia sin guardar códigos en el intento',()=>{
  savePending({...pending,checkoutId:paymentId});expect(loadPending()).toEqual({...pending,checkoutId:paymentId});expect(sessionStorage.getItem('saborfusion.order.pending.v1')).not.toContain(token);
  sessionStorage.setItem('saborfusion.order.pending.v1','{"key":"invalid"}');expect(loadPending()).toBeNull();
- savePending({...pending,method:'CARD' as PaymentMethod});expect(loadPending()).toBeNull();
+ savePending({...pending,method:'REAL_CARD' as PaymentMethod});expect(loadPending()).toBeNull();
 });
+it.each([['YAPE','Yape simulado'],['PLIN','Plin simulado'],['CARD','Tarjeta simulada']] as const)(
+  'el cliente puede elegir %s, recuperarlo y confirmarlo como pago simulado', async (choice,label) => {
+    const {user,dialog,review}=await start();
+    await user.click(review);
+    await user.click(within(dialog).getByRole('radio',{name:label}));
+    await user.click(within(dialog).getByRole('button',{name:'Continuar al pago simulado'}));
+    await within(dialog).findByText('Método: '+label);
+    expect(sends[0]?.body).toMatchObject({method:choice});
+    expect(loadPending()?.method).toBe(choice);
+    await user.click(within(dialog).getByRole('button',{name:'Recuperar estado del pago'}));
+    const confirm = within(dialog).getByRole('button',{name:'Simular pago digital'});
+    await waitFor(()=>expect(confirm).toBeEnabled());
+    await user.click(confirm);
+    expect(await screen.findByText('DEMO-BOLETA-00000001')).toBeVisible();
+    expect(loadPending()).toBeNull();
+  }
+);
 it('sin QR explica cómo identificar mesa y no pide código ni permite pagar',async()=>{
  const user=userEvent.setup();render(<App/>);
  await user.click(await screen.findByRole('button',{name:'Agregar Lomo saltado al carrito'}));await user.click(await screen.findByRole('button',{name:'Abrir carrito, 1 producto'}));const dialog=await screen.findByRole('dialog');

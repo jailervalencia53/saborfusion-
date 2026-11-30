@@ -1,3 +1,4 @@
+import { paymentMethodLabel } from './payment-methods';
 import {CustomerTicket} from './customer-ticket';
 import { useEffect,useRef,useState,type FormEvent } from 'react';
 import { FileText } from 'lucide-react';
@@ -17,7 +18,7 @@ export function DocumentView({document}:{document:DocumentDetail}){
  {document.kind==='PREBILL'&&<p>Importes al emitir esta instantánea. Las selecciones y saldos pueden cambiar después. No es un comprobante tributario ni un cargo nuevo, y conserva el pago anticipado.</p>}
  <ul className="billing-lines">{snapshot.lines.map((line,index)=><li key={index}><div><strong>{line.quantity} × {line.name}</strong><p>{billingMoney(line.unitPriceCents)} c/u</p>{line.notes&&<p>Observaciones: {line.notes}</p>}{line.source==='PENDING_SELECTION'&&<p className="billing-warning">Selección pendiente de pago · aún no es un pedido</p>}</div><strong>{billingMoney(line.subtotalCents)}</strong></li>)}</ul>
  {!snapshot.lines.length&&<p>Sin consumos registrados.</p>}<div className="billing-totals"><p><span>Subtotal / total registrado</span><strong>{billingMoney(document.totalCents)}</strong></p><p><span>Pagado · demostración</span><strong>{billingMoney(document.paidCents)}</strong></p>{document.kind==='PREBILL'&&<p><span>Saldo pendiente / por confirmar</span><strong>{billingMoney(document.balanceCents)}</strong></p>}</div>
- {snapshot.payments.map((payment,index)=><p key={index}>{payment.method==='CASH'?'Efectivo registrado por el mozo':payment.method==='YAPE'?'Yape simulado':payment.method==='CARD'?'Tarjeta simulada':'Digital simulado'} · {billingMoney(payment.amountCents)} · {documentDate(payment.paidAt)}{payment.checkoutId&&' ? Pago '+payment.checkoutId.slice(0,8)}</p>)}
+ {snapshot.payments.map((payment,index)=><p key={index}>{payment.method==='CASH'?'Efectivo registrado por el mozo':paymentMethodLabel(payment.method)} · {billingMoney(payment.amountCents)} · {documentDate(payment.paidAt)}{payment.checkoutId&&' ? Pago '+payment.checkoutId.slice(0,8)}</p>)}
  {snapshot.orders.length>0&&<details><summary>Pedidos incluidos al emitir</summary>{snapshot.orders.map(order=><p className="billing-id" key={order.id}>{order.id}</p>)}</details>}
  {snapshot.notes.map((note,index)=><p className="billing-help" key={index}>{note}</p>)}{document.status==='VOID'&&<p role="status" className="billing-warning">Anulado mediante un procedimiento administrativo. La anulación no devuelve el pago ni habilita automáticamente un reemplazo.</p>}
  {document.audit&&<details><summary>Auditoría del documento</summary>{document.audit.map((entry,index)=><p key={index}>{entry.action} · {entry.actorRole} · {entry.actorId} · {documentDate(entry.createdAt)}{entry.reason&&' · '+entry.reason}</p>)}</details>}

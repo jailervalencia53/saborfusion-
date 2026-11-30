@@ -1,12 +1,13 @@
+import { CheckoutMethod } from './generated/prisma/client';
 import { BadRequestException, Body, Controller, Get, Header, Headers, HttpCode, Param, ParseUUIDPipe, Post, Query, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { IsIn, IsInt, IsOptional, IsUUID, Max, Min, isUUID,ValidateNested } from 'class-validator';
+import { IsEnum, IsInt, IsOptional, IsUUID, Max, Min, isUUID,ValidateNested } from 'class-validator';
 import {Type} from 'class-transformer';
 import {IssueDocumentDto} from './billing/contracts';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { CreateOrderDto } from './dto';
 import { CheckoutService } from './checkout.service';
-class NewCheckoutDto extends CreateOrderDto { @IsIn(['DEMO_DIGITAL','CASH']) method!:'DEMO_DIGITAL'|'CASH'; @IsOptional() @ValidateNested() @Type(()=>IssueDocumentDto) receipt?:IssueDocumentDto; }
+class NewCheckoutDto extends CreateOrderDto { @IsEnum(CheckoutMethod) method!:CheckoutMethod; @IsOptional() @ValidateNested() @Type(()=>IssueDocumentDto) receipt?:IssueDocumentDto; }
 class CashDto { @IsInt() @Min(1) @Max(Number.MAX_SAFE_INTEGER) receivedCents!:number; }
 class TableQuery { @IsUUID() tableId!:string; @IsOptional() @IsUUID() after?:string; }
 const token=(value?:string)=>{if(!value?.startsWith('Bearer ')||value.length>256)throw new UnauthorizedException();return value.slice(7);};

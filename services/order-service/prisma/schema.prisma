@@ -113,6 +113,9 @@ model OutboxEvent {
 enum CheckoutMethod {
  DEMO_DIGITAL
  CASH
+ YAPE
+ PLIN
+ CARD
 }
 enum CheckoutStatus {
  PENDING

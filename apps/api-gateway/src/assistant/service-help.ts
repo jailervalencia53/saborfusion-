@@ -15,8 +15,8 @@ export function serviceHelp(message: string): string | undefined {
   if (/\b(?:boleta|factura|comprobante|recibo|ticket)\b/.test(question)) {
     return 'En Mi pedido, pulsa Revisar pedido y elige Boleta o Factura antes de pagar. La boleta puede salir a Público general según los requisitos del formulario. Para factura, completa RUC y razón social en el formulario. Al confirmar el pago puedes abrir y descargar el comprobante desde tu pedido. Es de demostración. Ingresa tus datos solo en el formulario de pago.';
   }
-  if (/\b(?:pagar|pagos?|pague|pagando|pagare|efectivo|yape|tarjeta|cobr\w*)\b/.test(question)) {
-    return 'Abre el QR de tu mesa, agrega lo que deseas y entra a Mi pedido → Revisar pedido. Elige el comprobante y la forma de pago:\n• Digital simulado: pulsa Continuar al pago simulado y luego Simular pago digital. No hay cobro bancario.\n• Efectivo con el personal: pulsa Solicitar pago en efectivo y espera su confirmación.\nEn Mi cuenta, si el pago está dividido, verás Yape simulado, tarjeta simulada o efectivo. La selección completa pasa a cocina al confirmarse el pago.';
+  if (/\b(?:pagar|pagos?|pague|pagando|pagare|efectivo|yape|plin|tarjeta|cobr\w*)\b/.test(question)) {
+    return 'Abre el QR de tu mesa, agrega lo que deseas y entra a Mi pedido → Revisar pedido. Elige el comprobante y la forma de pago:\n• Yape, Plin o tarjeta simulados: selecciona el método, pulsa Continuar al pago simulado y luego Simular pago digital. No hay cobro bancario.\n• Efectivo con el personal: pulsa Solicitar pago en efectivo y espera su confirmación.\nEn Mi cuenta, si el pago está dividido, verás Yape, Plin o tarjeta simulados, o efectivo. La selección completa pasa a cocina al confirmarse el pago.';
   }
   if (/\b(?:donde|estado|seguimiento|ver|consult\w*|rastre\w*|seguir|demora|cuando)\b.{0,35}\b(?:mi pedido|mis pedidos|pedido que hice)\b|\b(?:pedido|orden)\b.{0,22}\b(?:estado|seguimiento)\b/.test(question)) {
     return 'En la misma pestaña donde abriste el QR, pulsa Mis pedidos. Ahí puedes revisar los pedidos confirmados y ver si cocina los recibió, los está preparando o ya están listos. Puedes pulsar Actualizar pedidos.';

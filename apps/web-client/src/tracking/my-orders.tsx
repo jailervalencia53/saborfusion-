@@ -1,3 +1,4 @@
+import { paymentMethodLabel } from '@/billing/payment-methods';
 import { ReviewInvitation } from '@/feedback/reviews';
 import type { RefObject } from 'react';
 import { Check,RefreshCw,ShoppingBag,Volume2 } from 'lucide-react';
@@ -36,7 +37,7 @@ function OrderCard({order}:{order:TrackedOrder}){
     <ul className="tracked-items">{order.items.map(item=><li key={item.productId}><div><strong>{item.quantity} × {item.name}</strong>{item.notes&&<p>Observaciones: {item.notes}</p>}</div><span>{formatCents(item.subtotalCents)}</span></li>)}</ul>
     {order.notes&&<p className="tracking-notice"><strong>Observaciones del pedido:</strong> {order.notes}</p>}
     <div className="tracked-total"><span>{order.payment?'Total pagado · demostración':'Total registrado'}</span><strong>{formatCents(order.totalCents)}</strong></div>
-    {order.payment?<p className="tracking-help">{order.payment.method==='CASH'?'Efectivo':order.payment.method==='SHARED'?'Pago compartido':'Digital simulado'} · {timestamp(order.payment.paidAt)}</p>:<p className="tracking-help">Pedido anterior: información de pago no disponible.</p>}
+    {order.payment?<p className="tracking-help">{order.payment.method==='SHARED'?'Pago compartido':paymentMethodLabel(order.payment.method)} · {timestamp(order.payment.paidAt)}</p>:<p className="tracking-help">Pedido anterior: información de pago no disponible.</p>}
     <details className="tracking-history"><summary>Historial registrado</summary>{order.history.length?<ul>{order.history.map(event=><li key={event.id}>{statusLabels[event.status]} · <time dateTime={event.occurredAt}>{timestamp(event.occurredAt)}</time></li>)}</ul>:<p>No hay fechas de transición registradas para este pedido anterior.</p>}{order.kitchen.receivedAt&&<p>Recepción en cocina: <time dateTime={order.kitchen.receivedAt}>{timestamp(order.kitchen.receivedAt)}</time>.</p>}</details>
     {order.status==='DELIVERED'&&<ReviewInvitation orderId={order.id}/>}
     <CustomerDocuments orderId={order.id} paid={!!order.payment} shared={order.payment?.method==='SHARED'}/>

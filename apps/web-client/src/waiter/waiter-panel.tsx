@@ -1,3 +1,4 @@
+import { paymentMethodLabel } from '@/billing/payment-methods';
 import {RestaurantBrand} from '@/components/restaurant-brand';
 import {Dialog,DialogContent,DialogTitle,DialogDescription} from '@/components/ui/dialog';
 import {StaffReceipt} from '@/billing/staff-receipt';
@@ -353,7 +354,7 @@ function CashPayment({payment,token,disabled,refresh,expire}:{payment:PaymentReq
     catch(cause){if(cause instanceof StaffError&&cause.status===401)expire();else setError(message(cause));}
     finally{setBusy(false);setConfirm(false);}
   }
-  return <article className="order cash-request"><header><strong>Solicitud {payment.id.slice(0,8)}</strong><span className="state">{payment.method==='CASH'?'Efectivo':'Digital simulado'}</span></header><ul>{payment.snapshot.items.map(item=><li key={item.productId}>{item.quantity} × {item.name}{item.notes&&<small>{item.notes}</small>}</li>)}</ul><p>Total a registrar: <strong>{formatCents(payment.totalCents)}</strong></p>{payment.method==='CASH'?<>
+  return <article className="order cash-request"><header><strong>Solicitud {payment.id.slice(0,8)}</strong><span className="state">{paymentMethodLabel(payment.method)}</span></header><ul>{payment.snapshot.items.map(item=><li key={item.productId}>{item.quantity} × {item.name}{item.notes&&<small>{item.notes}</small>}</li>)}</ul><p>Total a registrar: <strong>{formatCents(payment.totalCents)}</strong></p>{payment.method==='CASH'?<>
     <label htmlFor={'cash-'+payment.id}>Efectivo recibido en soles</label><input id={'cash-'+payment.id} inputMode="decimal" value={received} onChange={event=>{setReceived(event.target.value);setConfirm(false);}} disabled={busy||disabled}/>
     {cents>=payment.totalCents&&<p>Vuelto: <strong>{formatCents(cents-payment.totalCents)}</strong></p>}
     {confirm?<div className="actions"><p>¿Recibiste {formatCents(cents)}? Al confirmar se guardará el pago y el pedido se enviará a cocina.</p><button className="primary" disabled={disabled||busy||cents<payment.totalCents} onClick={()=>void cash()}>{busy?'Registrando…':'Confirmar efectivo recibido'}</button><button className="subtle" disabled={busy} onClick={()=>setConfirm(false)}>Volver</button></div>:<button className="primary" disabled={disabled||busy||cents<payment.totalCents} onClick={()=>setConfirm(true)}>Registrar efectivo</button>}

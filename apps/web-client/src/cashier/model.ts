@@ -3,7 +3,7 @@ export interface CashPayment {id:string;kind:'CHECKOUT'|'PART';tableId:string;ta
 export interface CashOrder {id:string;status:string;fulfillment?:'DINE_IN'|'TAKEAWAY';tableNumber:number;totalCents:string;createdAt:string;notes:string;paid:boolean;items:CashItem[]}
 export interface CashTable {table:{id:string;number:number;capacity:number;active:boolean;status:string;session:{id:string;expiresAt:string}|null};account:{totalCents:string;paidCents:string;balanceCents:string;unverifiedCents:string;inconsistencies:unknown[]}|null;paidMethods:string[];pending:CashPayment[];orders:CashOrder[]}
 export interface CashSnapshot {data:CashTable[];syncedAt:string;brokerConnected?:boolean}
-export const methodNames:Record<string,string>={CASH:'Efectivo',YAPE:'Yape',CARD:'Tarjeta',DEMO_DIGITAL:'Digital simulado'};
+export const methodNames:Record<string,string>={CASH:'Efectivo',YAPE:'Yape',PLIN:'Plin',CARD:'Tarjeta',DEMO_DIGITAL:'Digital simulado'};
 export const tableLabels:Record<string,string>={FREE:'Libre',CONSUMING:'Consumiendo',PENDING:'Pago pendiente',PARTIAL:'Pago parcial',PAID:'Pagado',RELEASE:'Listo para liberar',REVIEW:'Revisar cuenta',INACTIVE:'Fuera de servicio'};
 export function tableAmounts(row:CashTable){const pending=row.pending.filter(p=>p.kind==='CHECKOUT').reduce((s,p)=>s+BigInt(p.totalCents),0n);return {total:BigInt(row.account?.totalCents??'0')+pending,paid:BigInt(row.account?.paidCents??'0'),balance:BigInt(row.account?.balanceCents??'0')+pending};}
 export function tableState(row:CashTable){

@@ -1,3 +1,4 @@
+import { settlementMethods, type SettlementMethod } from './payment-methods';
 import { BadRequestException, ConflictException, Body, CanActivate, Controller, ExecutionContext, Get, Header, Headers, Injectable, Param, ParseUUIDPipe, Post, Query, Res, UnauthorizedException, UseGuards, UseFilters } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { IsIn, IsInt, IsOptional, Max, Min, isUUID } from 'class-validator';
@@ -13,7 +14,7 @@ import { sendPdf } from './billing/billing.controller';
 import { BillingPersistenceFilter } from './billing/persistence.filter';
 
 export class SettlementDto {
-  @IsIn(['CASH','YAPE','CARD']) method!: 'CASH'|'YAPE'|'CARD';
+  @IsIn(settlementMethods) method!: SettlementMethod;
   @IsOptional() @IsInt() @Min(1) @Max(Number.MAX_SAFE_INTEGER) receivedCents?: number;
 }
 @Injectable()

@@ -12,7 +12,7 @@ const bearer=(value?:string)=>{if(!value?.startsWith('Bearer ')||value.length>25
 const selection={id:true,status:true,version:true,tableNumber:true,fulfillment:true,notes:true,createdAt:true,updatedAt:true,
  items:{select:{productId:true,name:true,quantity:true,notes:true,unitPriceCents:true,subtotalCents:true},orderBy:{productId:'asc' as const}},
  statusEvents:{select:{id:true,status:true,version:true,occurredAt:true},orderBy:{version:'asc' as const}},
- checkout:{select:{status:true,isDemo:true,method:true,paidAt:true,totalCents:true,sharedCharge:{select:{id:true}}}},totalCents:true} as const;
+ checkout:{select:{status:true,isDemo:true,method:true,settledMethod:true,paidAt:true,totalCents:true,sharedCharge:{select:{id:true}}}},totalCents:true} as const;
 @Injectable()
 export class CustomerTrackingService {
   constructor(private readonly db:PrismaService,private readonly upstream:UpstreamService,private readonly config:ConfigService){}
@@ -38,7 +38,7 @@ export class CustomerTrackingService {
     const receipts=await this.receipts(rows.map(row=>row.id));
     return {data:rows.map(({checkout,statusEvents,...row})=>{
       const receipt=receipts.data.find(receipt=>receipt.id===row.id);
-      return serialize({...row,history:statusEvents,payment:checkout?.status==='PAID'?{method:checkout.sharedCharge?'SHARED':checkout.method,isDemo:checkout.isDemo,paidAt:checkout.paidAt,totalCents:checkout.totalCents}:null,kitchen:{available:receipts.available,received:!!receipt,receivedAt:receipt?.receivedAt??null}});
+      return serialize({...row,history:statusEvents,payment:checkout?.status==='PAID'?{method:checkout.sharedCharge?'SHARED':(checkout.settledMethod??checkout.method),isDemo:checkout.isDemo,paidAt:checkout.paidAt,totalCents:checkout.totalCents}:null,kitchen:{available:receipts.available,received:!!receipt,receivedAt:receipt?.receivedAt??null}});
     }),next:!id&&rows.length===query.limit?rows.at(-1)!.id:null,expiresAt:access.expiresAt};
   }
 }

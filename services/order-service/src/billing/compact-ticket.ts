@@ -1,3 +1,4 @@
+import { paymentMethodLabel } from '../payment-methods';
 import PDFDocument from 'pdfkit';
 import {readFileSync} from 'node:fs';
 import {dirname,resolve} from 'node:path';
@@ -24,8 +25,7 @@ export async function renderCompactTicket(row:DemoDocument,heading:Buffer,body:B
  blocks.push({rule:true});
  for(const line of snapshot.lines)blocks.push({text:`${line.quantity}  ${line.name}`,right:money(line.subtotalCents),gap:5});
  blocks.push({rule:true},{text:'TOTAL',right:money(snapshot.totalCents),heading:true,size:12,gap:7});
- const methods:Record<string,string>={CASH:'Efectivo',YAPE:'Yape simulado',CARD:'Tarjeta simulada',DEMO_DIGITAL:'Digital simulado'};
- if(snapshot.payments.length)blocks.push({text:'Pago',right:[...new Set(snapshot.payments.map(p=>methods[p.method]??'Método sin identificar'))].join(' + '),field:true,gap:10});
+ if(snapshot.payments.length)blocks.push({text:'Pago',right:[...new Set(snapshot.payments.map(p=>paymentMethodLabel(p.method)))].join(' + '),field:true,gap:10});
  blocks.push({text:'¡Gracias por tu preferencia!',center:true,size:8,gap:4},{text:DEMO_NOTICE,center:true,size:6.4,gap:0});
  const register=(doc:PDFKit.PDFDocument)=>{doc.registerFont('Heading',heading);doc.registerFont('Body',body);};
  const measure=new PDFDocument({size:[width,780],margin});register(measure);

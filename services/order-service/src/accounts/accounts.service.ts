@@ -1,3 +1,4 @@
+import { isNamedDigitalPayment } from '../payment-methods';
 import {receiver,type IssueDocumentDto} from '../billing/contracts';
 import { BadRequestException,ConflictException,Injectable,NotFoundException,UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -121,7 +122,7 @@ export class AccountsService {
   const intent=part.status==='PAID'?'READ':'CREATE';
   const access=staffActor?await this.upstream.accessById(part.ownerGrantId,intent):await this.upstream.access(token!,intent);
   if(access.grantId!==part.ownerGrantId||access.diningSessionId!==part.sessionId)throw new NotFoundException();
-  if(!settlement&&(staffActor?part.method!=='CASH':!['YAPE','CARD'].includes(part.method??'')))throw new ConflictException('El efectivo requiere confirmación del mozo; el pago digital corresponde al cliente.');
+  if(!settlement&&(staffActor?part.method!=='CASH':!isNamedDigitalPayment(part.method)))throw new ConflictException('El efectivo requiere confirmación del mozo; el pago digital corresponde al cliente.');
   if(part.status==='PAID')return {id,status:'PAID',replayed:true,isDemo:true};
   // Availability is checked before recording money; accepted historical prices are preserved.
   if(part.status!=='PAID'){const units=await this.db.sharedUnit.findMany({where:{chargeId:{in:[...new Set(part.allocations.map(a=>a.unit.chargeId))]}}});for(const productId of new Set(units.map(u=>u.productId)))await this.upstream.product(productId);}

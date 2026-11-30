@@ -221,6 +221,32 @@ it('fallo al emitir revierte pago, pedido, boleta y outbox; reintento conserva u
  const retry=await request(server).post('/orders/checkouts/'+c.body.checkout.id+'/demo-pay').auth(token,{type:'bearer'}).expect(200);owned.push(retry.body.order.id);assert.equal(await db.documentPayment.count({where:{checkoutId:c.body.checkout.id}}),1);
 });
 
+it('Yape, Plin y tarjeta conservan el método, con un pedido y comprobante por pago', async () => {
+  for (const method of ['YAPE','PLIN','CARD']) {
+    const initial = await checkout(method);
+    assert.equal(initial.body.checkout.method,method);
+    assert.equal(initial.body.order,null);
+    const path = '/orders/checkouts/'+initial.body.checkout.id+'/demo-pay';
+    await request(server).post(path).auth(otherToken,{type:'bearer'}).expect(404);
+    const [first, second] = await Promise.all([
+      request(server).post(path).auth(token,{type:'bearer'}).expect(200),
+      request(server).post(path).auth(token,{type:'bearer'}).expect(200)
+    ]);
+    const orderId=first.body.order.id as string;
+    owned.push(orderId);
+    assert.equal(first.body.checkout.method,method);
+    assert.equal(first.body.checkout.isDemo,true);
+    assert.equal(second.body.order.id,orderId);
+    assert.equal(await db.outboxEvent.count({where:{orderId,type:'order.created'}}),1);
+    const payments=await db.documentPayment.findMany({where:{checkoutId:initial.body.checkout.id},include:{document:true}});
+    assert.equal(payments.length,1);
+    const snapshot=payments[0]!.document.snapshot as {payments:{method:string}[]};
+    assert.equal(snapshot.payments[0]?.method,method);
+    const tracking=await request(server).get('/orders/'+orderId+'/tracking').auth(token,{type:'bearer'}).expect(200);
+    assert.equal(tracking.body.payment.method,method);
+  }
+});
+
 it('el cierre comprueba pagos y serializa nuevas selecciones con el bloqueo de visita',async()=>{
  const closing=`/internal/staff/tables/${table}/sessions/${session}/close-check`;
  await request(server).post(closing).expect(401);
