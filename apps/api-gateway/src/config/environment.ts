@@ -7,7 +7,7 @@ export function parseCorsOrigins(value: string): string[] {
 export const environmentSchema = Joi.object({
   ASSISTANT_PROVIDER:Joi.string().valid('ollama','catalog').default('ollama'),
   OLLAMA_BASE_URL:Joi.string().uri({scheme:['http','https']}).default('http://127.0.0.1:11434'),
-  OLLAMA_MODEL:Joi.string().valid('qwen3:4b').default('qwen3:4b'),
+  OLLAMA_MODEL:Joi.string().valid('qwen3:4b','llama3.2:latest').default('qwen3:4b'),
   ASSISTANT_TIMEOUT_MS:Joi.number().integer().min(100).max(60000).default(25000),
   ASSISTANT_MAX_CONCURRENT:Joi.number().integer().min(1).max(4).default(1),
   ASSISTANT_RATE_LIMIT:Joi.number().integer().min(1).max(120).default(20),

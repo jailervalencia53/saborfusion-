@@ -14,7 +14,7 @@
 .assistant-welcome h3 em{font-family:var(--font-editorial)}
 .assistant-welcome p{font-size:.77rem;line-height:1.8;max-width:36ch;margin:auto}
 .assistant-message{font-size:.8rem;line-height:1.75;overflow-wrap:anywhere}
-.assistant-message>p:first-child{margin:0 0 .6rem}
+.assistant-message>p:first-child{margin:0 0 .6rem;white-space:pre-line}
 .assistant-message.user{align-self:flex-end;max-width:90%;background:#4A2C1D;color:#EFE2CF;border-radius:17px 17px 3px 17px;padding:.7rem 1rem}
 .assistant-source{display:block;font-size:.6rem;margin:.2rem 0 .7rem;opacity:.8}
 .assistant-products{display:grid;gap:.7rem}

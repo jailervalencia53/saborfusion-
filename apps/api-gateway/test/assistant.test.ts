@@ -58,3 +58,61 @@ it('API valida mensajes, historial y frecuencia sin aceptar credenciales ni tabl
 it('proveedor Ollama usa JSON estructurado y rechaza un identificador inventado',async()=>{
  let received:Record<string,unknown>={};const source=createServer(async(req,res)=>{let raw='';for await(const c of req)raw+=c;received=JSON.parse(raw);res.setHeader('Content-Type','application/json');res.end(JSON.stringify({message:{content:JSON.stringify({intent:'RECOMMEND',productIds:[id(999)]})}}));});await new Promise<void>(r=>source.listen(0,'127.0.0.1',r));try{const address=source.address();assert.ok(address&&typeof address==='object');const provider=new OllamaSelector(new ConfigService({OLLAMA_BASE_URL:'http://127.0.0.1:'+address.port}));await assert.rejects(()=>provider.select('Algo rico',[],[product(1)]));assert.equal(received.think,false);assert.equal(received.stream,false);assert.ok(received.format);assert.equal(received.tools,undefined);}finally{source.closeAllConnections();await new Promise<void>(r=>source.close(()=>r()));}
 });
+
+it('guia el pago, el carrito y un nuevo pedido sin consultar el modelo ni la carta', async () => {
+ const fixture = setup('offline');
+ const questions = [
+  ['¿Cómo pago mi pedido?', /Revisar pedido.*Simular pago digital/s],
+  ['¿Cómo hago un pedido?', /Escanea el QR.*Revisar pedido/s],
+  ['¿Cómo agrego un plato más al carrito?', /Agregar al carrito/],
+  ['¿Cómo puedo pedir denuevo?', /otra|nueva selección/i],
+  ['Quiero agregar un pedido', /misma visita/],
+  ['¿Cómo divido la cuenta?', /Mi cuenta/],
+  ['¿Qué DNI pide la boleta?', /Público general/],
+  ['Ya pagué y no sale mi pedido', /Recuperar estado del pago/],
+ ];
+ for (const [query, content] of questions) {
+  const reply = await fixture.service.chat(query as string);
+  assert.equal(reply.reason, 'help', String(query));
+  assert.match(reply.message, content as RegExp);
+  assert.deepEqual(reply.products, []);
+ }
+ assert.deepEqual(fixture.paths, []);
+ assert.equal(fixture.calls(), 0);
+});
+
+it('informa categorias, carta y precio por nombre usando productos disponibles y activos', async () => {
+ const fixture = setup('offline');
+ fixture.products[0]!.name = 'Ají de gallina';
+ const groups = await fixture.service.chat('¿Qué categorías tienen?', ['Tengo S/ 10']);
+ assert.equal(groups.reason, 'menu');
+ assert.match(groups.message, /Bebidas/);
+ assert.doesNotMatch(groups.message, /Retirados/);
+ const fullMenu = await fixture.service.chat('Ver carta completa');
+ assert.match(fullMenu.message, /Ají de gallina.*S\/ 20\.10/);
+ assert.doesNotMatch(fullMenu.message, /Producto [45]/);
+ const drinks = await fixture.service.chat('¿Qué bebidas tienen?');
+ assert.match(drinks.message, /Producto 2/);
+ assert.doesNotMatch(drinks.message, /Ají de gallina/);
+ const price = await fixture.service.chat('¿Cuánto cuesta el ají?');
+ assert.equal(price.products[0]?.name, 'Ají de gallina');
+ assert.equal(price.products[0]?.priceCents, 2010);
+ const absent = await fixture.service.chat('¿Tienen hamburguesa?');
+ assert.equal(absent.products.length, 0);
+ assert.match(absent.message, /No encontré ese producto/);
+ assert.equal(fixture.calls(), 0);
+});
+
+it('explica como pedir cuando falla la carta y omite nuevos intentos rapidos tras un fallo de Ollama', async () => {
+ const unavailableMenu = { get: async () => { throw Error('upstream'); } } as unknown as MenuHttpService;
+ const f = setup('offline');
+ const service = new AssistantService(unavailableMenu, f.config, f.selector);
+ assert.equal((await service.chat('¿Cómo pago?')).reason, 'help');
+ assert.equal((await service.chat('¿Qué platos hay?')).reason, 'catalog-unavailable');
+ assert.equal((await service.chat('Mi DNI 12 34 56 78')).reason, 'privacy');
+ const lunch = await f.service.chat('¿Qué me recomiendas para almorzar?');
+ assert.ok(lunch.products.length);
+ assert.ok(lunch.products.every(p => p.categoryId === id(10)));
+ assert.ok((await f.service.chat('Algo rico')).products.length);
+ assert.equal(f.calls(), 1);
+});
