@@ -116,3 +116,64 @@ it('explica como pedir cuando falla la carta y omite nuevos intentos rapidos tra
  assert.ok((await f.service.chat('Algo rico')).products.length);
  assert.equal(f.calls(), 1);
 });
+
+it('responde rankings con ventas pagadas y reseñas agregadas, sin llamar a Ollama', async () => {
+ const fixture=setup('offline');
+ const soldOut={...product(6),available:false,stockQuantity:0};
+ fixture.products.push(soldOut,product(7));
+ const queried:{period:string;ids:string[]}[]=[];
+ const source=createServer(async(req,res)=>{
+  const url=new URL(req.url??'/', 'http://localhost');
+  res.setHeader('Content-Type','application/json');
+  if(url.pathname==='/internal/billing/assistant/sales'){
+   assert.equal(req.headers.authorization,'Bearer '+'r'.repeat(48));
+   let raw='';for await(const chunk of req)raw+=chunk;
+   const param=JSON.parse(raw) as {ids:string[];period:string};
+   queried.push(param);
+   const counts=new Map([[id(1),10],[id(6),2],[id(7),1]]);
+   res.end(JSON.stringify({data:param.ids.map(productId=>({productId,quantity:counts.get(productId)??0}))}));
+   return;
+  }
+  assert.equal(url.pathname,'/reviews/products');
+  assert.equal(req.headers.authorization,undefined);
+  const ids=url.searchParams.get('ids')!.split(',');
+  res.end(JSON.stringify({data:ids.map(productId=>({productId,count:productId===id(1)?8:productId===id(6)?2:0,average:productId===id(1)?4.75:productId===id(6)?5:null}))}));
+ });
+ await new Promise<void>(resolve=>source.listen(0,'127.0.0.1',resolve));
+ try {
+  const address=source.address();
+  assert.ok(address&&typeof address==='object');
+  fixture.config.set('ORDER_SERVICE_URL','http://127.0.0.1:'+address.port);
+  fixture.config.set('BILLING_ADMIN_SERVICE_KEY','r'.repeat(48));
+  const question='¿Qué platos se vendieron más y menos y cuáles tuvieron las mejores reseñas?';
+  const reply=await fixture.service.chat(question);
+  assert.equal(reply.reason,'rankings');
+  assert.match(reply.message,/Platos más vendidos este mes\n• Producto 1 · 10 porciones/);
+  assert.match(reply.message,/Menos vendidos[^\n]*este mes\n• Producto 7 · 1 porción/);
+  assert.match(reply.message,/Sin ventas confirmadas este mes\n• Producto 3\./);
+  assert.match(reply.message,/Platos mejor valorados[^\n]*\n• Producto 6 \(agotado\) · 5\/5 · 2 reseñas/);
+  assert.ok(reply.products.every(p=>p.available&&p.id!==id(6)));
+  assert.deepEqual(queried[0]?.ids,[id(1),id(3),id(6),id(7)]);
+  assert.equal(queried[0]?.period,'month');
+  const follow=await fixture.service.chat('¿Y la semana pasada?',[question]);
+  assert.match(follow.message,/la semana pasada/);
+  assert.equal(queried[1]?.period,'lastWeek');
+  const unsold=await fixture.service.chat('¿Qué platos no se han vendido hoy?');
+  assert.match(unsold.message,/Sin ventas confirmadas hoy/);
+  const guidance=await fixture.service.chat('¿Cómo agrego un plato más al pedido?');
+  assert.equal(guidance.reason,'help');
+  assert.equal(fixture.calls(),0);
+ } finally {
+  source.closeAllConnections();
+  await new Promise<void>(resolve=>source.close(()=>resolve()));
+ }
+});
+
+it('diferencia un servicio de ventas no disponible de un período sin ventas', async () => {
+ const fixture=setup('offline');
+ const reply=await fixture.service.chat('¿Cuáles se vendieron menos hoy?');
+ assert.match(reply.message,/No pude verificar las ventas/);
+ assert.doesNotMatch(reply.message,/Sin ventas confirmadas/);
+ assert.deepEqual(reply.products,[]);
+ assert.equal(fixture.calls(),0);
+});

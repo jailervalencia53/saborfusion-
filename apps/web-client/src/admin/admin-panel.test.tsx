@@ -54,3 +54,21 @@ it('repone las porciones de un plato agotado desde el panel',async()=>{
 });
 it('administración apaga el acceso con interruptor sin eliminar el QR',async()=>{const user=userEvent.setup();render(<AdminPanel initialSession={session}/>);await user.click(screen.getByRole('button',{name:'Mesas y QR'}));const control=await screen.findByRole('switch',{name:'Acceso QR de mesa 1'});expect(control).toHaveAttribute('aria-checked','true');await user.click(control);await waitFor(()=>expect(request).toHaveBeenCalledWith('/tables/t/qr/status','PATCH',{active:false},session.csrf));expect(request.mock.calls.some(c=>c[1]==='DELETE')).toBe(false);});
 it('salir invalida cookie sin guardar claves en localStorage',async()=>{const user=userEvent.setup(),closed=vi.fn(),storage=vi.spyOn(Storage.prototype,'setItem');render(<AdminPanel initialSession={session} onAccessClosed={closed}/>);await user.click(screen.getByRole('button',{name:'Salir'}));await waitFor(()=>expect(closed).toHaveBeenCalled());expect(request).toHaveBeenCalledWith('/auth/session','DELETE',undefined,session.csrf);expect(storage).not.toHaveBeenCalled();});
+
+it('aprueba una valoración de plato del panel para incluirla en el promedio',async()=>{
+ const user=userEvent.setup();
+ const original=request.getMockImplementation()!;
+ let status='PENDING';
+ request.mockImplementation(async(path:string,method?:string,body?:{status:string;reason:string})=>{
+  if(path==='/reviews/r/moderate'&&method==='POST'){status=body!.status;return {};}
+  if(path.startsWith('/reviews?'))return {data:[{id:'r',kind:'PRODUCT',productName:'Lomo saltado',status,stars:5,comment:'Muy bueno'}],total:1};
+  return original(path,method,body);
+ });
+ render(<AdminPanel initialSession={session}/>);
+ await user.click(screen.getByRole('button',{name:'Reseñas'}));
+ await user.click(await screen.findByRole('button',{name:'Aprobar valoración'}));
+ await user.type(screen.getByLabelText('Motivo de aprobación'),'Consumo y valoración verificados.');
+ await user.click(screen.getByRole('button',{name:'Confirmar aprobación'}));
+ await waitFor(()=>expect(request).toHaveBeenCalledWith('/reviews/r/moderate','POST',{status:'APPROVED',reason:'Consumo y valoración verificados.'},session.csrf));
+ expect(await screen.findByText('Aprobada',{exact:true})).toBeVisible();
+});

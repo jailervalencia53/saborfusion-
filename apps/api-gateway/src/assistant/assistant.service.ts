@@ -4,6 +4,7 @@ import {MenuHttpService} from '../menu/menu-http.service';
 import {AI_SELECTOR,type Selector} from './ollama.provider';
 import {serviceHelp} from './service-help';
 import {menuAnswer,menuCategory} from './menu-questions';
+import {rankMenu, rankingRequest, readRatings} from './rankings';
 import {candidates,cents,choose,constraints,dessert,drink,money,relevance,normalize,type MenuProduct} from './policy';
 const uuid=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 interface Page{data:unknown[];meta:{totalPages:number}}
@@ -15,21 +16,19 @@ export class AssistantService{
  private retryModelAfter=0;
  constructor(private readonly menu:MenuHttpService,private readonly config:ConfigService,@Inject(AI_SELECTOR) private readonly selector:Selector){}
  private async pages(path:string){const all:unknown[]=[];for(let page=1;page<=5;page++){const result=await this.menu.get(path,{page:String(page),limit:'100'}) as Page;if(!Array.isArray(result?.data)||!Number.isInteger(result.meta?.totalPages)||result.meta.totalPages<0||result.meta.totalPages>5)throw new ServiceUnavailableException('No se pudo verificar la carta completa.');all.push(...result.data);if(page>=result.meta.totalPages)break;}return all;}
- private product(value:unknown,categories:Category[]):MenuProduct|null{
-  if(!value||typeof value!=='object')return null;const p=value as MenuProduct,category=categories.find(c=>c.id===p.categoryId&&c.active);
-  if(!category||!uuid.test(p.id)||p.available!==true||typeof p.name!=='string'||typeof p.description!=='string'||p.currency!=='PEN'||typeof p.price!=='string'||!(p.imageUrl===null||typeof p.imageUrl==='string'))return null;
+ private product(value:unknown,categories:Category[],includeSoldOut=false):MenuProduct|null{
+  if(!value||typeof value!=='object')return null;const p=value as MenuProduct & {stockQuantity?:number|null},category=categories.find(c=>c.id===p.categoryId&&c.active);
+  if(!category||!uuid.test(p.id)||typeof p.available!=='boolean'||(!p.available&&(!includeSoldOut||p.stockQuantity!==0))||typeof p.name!=='string'||typeof p.description!=='string'||p.currency!=='PEN'||typeof p.price!=='string'||!(p.imageUrl===null||typeof p.imageUrl==='string'))return null;
   try{const priceCents=cents(p.price);if(priceCents<=0)return null;return {...p,priceCents,categoryName:category.name,rating:null,preparationMinutes:typeof p.preparationMinutes==='number'&&Number.isInteger(p.preparationMinutes)&&p.preparationMinutes>0?p.preparationMinutes:null};}catch{return null;}
  }
  private categories(rows:unknown[]):Category[]{return rows.filter((c):c is Category=>!!c&&typeof c==='object'&&uuid.test((c as Category).id)&&typeof (c as Category).name==='string'&&(c as Category).active===true);}
- private async ratings(products:MenuProduct[]){
-  try{const url=new URL('/reviews/products',this.config.get<string>('ORDER_SERVICE_URL','http://127.0.0.1:3003'));url.searchParams.set('ids',products.map(p=>p.id).join(','));const response=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(1800)});if(!response.ok)return;const body=await response.json() as {data:{productId:string;average:number|null;count:number}[]};if(!Array.isArray(body.data))return;for(const p of products){const r=body.data.find(r=>r.productId===p.id);if(r&&Number.isInteger(r.count)&&r.count>0&&typeof r.average==='number'&&r.average>=1&&r.average<=5)p.rating={average:r.average,count:r.count};}}catch{/* Las valoraciones no bloquean la carta. */}
- }
  async chat(message:string,history:string[]=[]):Promise<AssistantAnswer>{
   const started=Date.now(),c=constraints(message,history),base={source:'catalog' as const,reason:'catalog',products:[],budgetCents:c.budgetCents,totalCents:0,selection:'alternatives' as const,elapsedMs:0};
   if(c.private)return {...base,reason:'privacy',message:'Por privacidad, no envíes DNI, RUC, claves ni datos de pago al chat. Puedo ayudarte con platos, bebidas y presupuesto.'};
   if(c.restriction)return {...base,message:'No puedo confirmar ingredientes completos, alérgenos ni características dietéticas con los datos de la carta. Consulta al personal antes de elegir; puedo ayudarte a comparar precios y tiempos registrados.'};
+  const rankingQuestion = c.unsafe ? null : rankingRequest(message, history);
   const help = serviceHelp(message);
-  if (help && !c.unsafe) return {...base,reason:'help',message:help,budgetCents:null,elapsedMs:Date.now()-started};
+  if (help && !c.unsafe && !rankingQuestion) return {...base,reason:'help',message:help,budgetCents:null,elapsedMs:Date.now()-started};
   if(c.unclearBudget)return {...base,message:'¿Cuál es tu presupuesto en soles? Escríbelo, por ejemplo, como S/ 30 para que pueda comprobar el total.'};
   const unavailable = {...base,reason:'catalog-unavailable',message:'La carta no responde en este momento. Puedes volver a intentarlo o preguntar cómo pedir y pagar.'};
   const catalog = await Promise.all([this.pages('/products'),this.pages('/categories')]).catch(() => null);
@@ -38,11 +37,31 @@ export class AssistantService{
   const categories = this.categories(cats);
   const available = raw.map(p=>this.product(p,categories)).filter((p):p is MenuProduct=>p!==null);
   const category = menuCategory(message,categories);
+  if (rankingQuestion) {
+    const text = ' ' + normalize(message).replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
+    const catalog = raw.map(item=>this.product(item,categories,true)).filter((item):item is MenuProduct=>item!==null);
+    const named = catalog.filter(item=>text.includes(' '+normalize(item.name).replace(/[^a-z0-9]+/g,' ').trim()+' '));
+    const budget = constraints(message).budgetCents;
+    const matches = (named.length ? named : catalog.filter(item=>category ? item.categoryId===category.id : !drink(item)))
+      .filter(item=>budget===null || item.priceCents<=budget);
+    const result = await rankMenu(this.config,rankingQuestion,matches);
+    const cards = await Promise.all(result.cards.map(async item=>{
+      try {
+        const fresh=this.product(await this.menu.get('/products/'+item.id),categories);
+        return fresh&&(budget===null||fresh.priceCents<=budget)?{...fresh,rating:item.rating,quantity:1}:null;
+      }catch{return null;}
+    }));
+    return {...base,reason:'rankings',message:result.message,budgetCents:null,
+      products:cards.filter((item):item is NonNullable<typeof item>=>item!==null),elapsedMs:Date.now()-started};
+  }
   const factual = !c.unsafe && !c.withDrink && !c.fast && !c.cheap && !c.rating && constraints(message).budgetCents === null
     ? menuAnswer(message,categories,available,category) : undefined;
   if (factual) return {...base,reason:'menu',budgetCents:null,...factual,elapsedMs:Date.now()-started};
   const options = category && !c.withDrink ? available.filter(p=>p.categoryId===category.id) : available;
-  if(c.rating)await this.ratings(options);
+  if(c.rating&&!c.unsafe){
+    const ratings=await readRatings(this.config,options.map(item=>item.id));
+    for(const item of options)item.rating=ratings?.get(item.id)??null;
+  }
   const pairing=/combina|acompan/.test(normalize(message));
   const ranked=candidates(options,c).filter(p=>!pairing||relevance(p,message)===0).sort((a,b)=>c.fast||c.cheap||c.rating?0:relevance(b,message)-relevance(a,message));
   const shortlist=c.withDrink

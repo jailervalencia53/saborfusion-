@@ -135,6 +135,13 @@ it('rankeos de platos por hora de Lima suman por producto y excluyen cancelados 
  assert.equal(summary.topDishes.week?.productId,weekProduct);
  assert.equal(summary.topDishes.month?.productId,monthProduct);
  assert.deepEqual(summary.bestSellers.map(dish=>dish.productId),[monthProduct,weekProduct,dayProduct]);
+ const path='/internal/billing/assistant/sales';
+ const missing=randomUUID();
+ const ids=[dayProduct,weekProduct,monthProduct,cancelled,missing];
+ await request(server).post(path).send({ids,period:'all'}).expect(401);
+ await internal(request(server).post(path)).send({ids,period:'unknown'}).expect(400);
+ const sales=await internal(request(server).post(path)).send({ids,period:'all'}).expect(201);
+ assert.deepEqual(sales.body,{data:[6,8,14,0,0].map((quantity,index)=>({productId:ids[index],quantity}))});
  const invalid = '/internal/billing/admin/summary?beverageId=invalido';
  await request(server).get(invalid).expect(401);
  await internal(request(server).get(invalid)).expect(400);

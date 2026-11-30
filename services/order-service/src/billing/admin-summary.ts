@@ -11,6 +11,22 @@ export function salesPeriods(now = new Date()) {
   return { day, week, month, earliest: new Date(Math.min(week.getTime(), month.getTime())), until: now };
 }
 
+export const reportPeriods = ['day', 'yesterday', 'week', 'lastWeek', 'month', 'lastMonth', 'all'] as const;
+export type ReportPeriod = typeof reportPeriods[number];
+
+export function reportWindow(period: ReportPeriod, now = new Date()) {
+  const starts = salesPeriods(now);
+  const yesterday = new Date(starts.day.getTime() - 86400000);
+  const lastWeek = new Date(starts.week.getTime() - 7 * 86400000);
+  const lastMonth = new Date(starts.month);
+  lastMonth.setUTCMonth(lastMonth.getUTCMonth() - 1);
+  if (period === 'all') return { lte: now };
+  if (period === 'yesterday') return { gte: yesterday, lt: starts.day };
+  if (period === 'lastWeek') return { gte: lastWeek, lt: starts.week };
+  if (period === 'lastMonth') return { gte: lastMonth, lt: starts.month };
+  return { gte: starts[period], lte: now };
+}
+
 type SalesPeriod = 'day' | 'week' | 'month';
 interface RankedDish {
   period: SalesPeriod;
@@ -60,6 +76,19 @@ function topDishesQuery(period: ReturnType<typeof salesPeriods>, beverageIds: st
 @Injectable()
 export class AdminSalesSummary {
   constructor(private readonly db: PrismaService) {}
+
+  async quantities(ids: string[], period: ReportPeriod) {
+    const rows = await this.db.orderItem.groupBy({
+      by: ['productId'],
+      where: {
+        productId: { in: ids },
+        order: { status: { not: 'CANCELLED' }, checkout: { is: { status: 'PAID', paidAt: reportWindow(period) } } },
+      },
+      _sum: { quantity: true },
+    });
+    const quantities = new Map(rows.map(row => [row.productId, row._sum.quantity ?? 0]));
+    return { data: [...new Set(ids)].map(productId => ({ productId, quantity: quantities.get(productId) ?? 0 })) };
+  }
 
   async get(beverageIds: string[] = [], now = new Date()) {
     const period = salesPeriods(now);

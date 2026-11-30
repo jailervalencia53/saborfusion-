@@ -8,6 +8,7 @@ import { UpstreamService } from '../upstream.service';
 import { digest } from '../policy';
 import { Prisma,type CustomerReview } from '../generated/prisma/client';
 import { BillingPersistenceFilter } from '../billing/persistence.filter';
+import { reportPeriods, reportWindow, type ReportPeriod } from '../billing/admin-summary';
 const clean=({value}:{value:unknown})=>typeof value==='string'?value.trim().normalize('NFC'):value;
 export class NewReview {
  @IsIn(['EXPERIENCE','PRODUCT']) kind!:'EXPERIENCE'|'PRODUCT';
@@ -25,7 +26,10 @@ export class ReviewQuery {
  @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) @IsISO8601({strict:true}) to?:string;
  @Type(()=>Number) @IsInt() @Min(1) @Max(100000) page=1;
 }
-export class RatingQuery { @Transform(({value}:{value:unknown})=>typeof value==='string'?value.split(','):value) @IsArray() @ArrayMinSize(1) @ArrayMaxSize(100) @IsUUID('all',{each:true}) ids!:string[]; }
+export class RatingQuery {
+ @Transform(({value}:{value:unknown})=>typeof value==='string'?value.split(','):value) @IsArray() @ArrayMinSize(1) @ArrayMaxSize(100) @IsUUID('all',{each:true}) ids!:string[];
+ @IsOptional() @IsIn(reportPeriods) period?:ReportPeriod;
+}
 export class ModerateReview { @IsIn(['APPROVED','HIDDEN']) status!:'APPROVED'|'HIDDEN'; @Transform(clean) @IsString() @MinLength(10) @MaxLength(300) reason!:string; }
 const safe=(r:CustomerReview)=>({id:r.id,kind:r.kind,orderId:r.orderId,productId:r.productId,stars:r.stars,comment:r.comment,status:r.status,createdAt:r.createdAt});
 function eligibleWhere(grantId:string,sessionId:string):Prisma.OrderWhereInput{return {diningSessionId:sessionId,status:'DELIVERED',OR:[{clientGrantId:grantId},{checkout:{sharedCharge:{status:'PAID',units:{some:{allocations:{some:{part:{ownerGrantId:grantId,status:'PAID'}}}}}}}}]};}
@@ -48,7 +52,7 @@ export class ReviewService {
    return safe(await tx.customerReview.create({data:{id:randomUUID(),grantId:auth.grantId,sessionId:auth.diningSessionId,kind:body.kind,scopeId,orderId:order.id,itemId:item?.id,productId:item?.productId,stars:body.stars,comment:body.comment??'',idempotencyKey:key,requestHash:hash}}));
   },{timeout:10000});
  }
- async ratings(ids:string[]){const rows=await this.db.customerReview.groupBy({by:['productId'],where:{kind:'PRODUCT',status:'APPROVED',productId:{in:[...new Set(ids)]}},_avg:{stars:true},_count:{id:true}});return {data:[...new Set(ids)].map(productId=>{const row=rows.find(r=>r.productId===productId);return {productId,count:row?._count.id??0,average:row?Number(row._avg.stars!.toFixed(2)):null};})};}
+ async ratings(ids:string[],period?:ReportPeriod){const rows=await this.db.customerReview.groupBy({by:['productId'],where:{kind:'PRODUCT',status:'APPROVED',productId:{in:[...new Set(ids)]},...(period?{createdAt:reportWindow(period)}:{})},_avg:{stars:true},_count:{id:true}});return {data:[...new Set(ids)].map(productId=>{const row=rows.find(r=>r.productId===productId);return {productId,count:row?._count.id??0,average:row?Number(row._avg.stars!.toFixed(2)):null};})};}
  async list(q:ReviewQuery){const from=q.from?new Date(q.from+'T00:00:00-05:00'):undefined,to=q.to?new Date(new Date(q.to+'T00:00:00-05:00').getTime()+86400000):undefined;if(from&&to&&from>=to)throw new BadRequestException('Intervalo de fechas inválido.');const where:Prisma.CustomerReviewWhereInput={...(q.kind?{kind:q.kind}:{}),...(q.status?{status:q.status}:{}),...(q.stars?{stars:q.stars}:{}),...(q.productId?{productId:q.productId}:{}),...(from||to?{createdAt:{...(from?{gte:from}:{}),...(to?{lt:to}:{})}}:{})};const [rows,total]=await this.db.$transaction([this.db.customerReview.findMany({where,include:{item:{select:{name:true}},audit:{orderBy:{createdAt:'asc'},select:{actor:true,fromStatus:true,toStatus:true,reason:true,createdAt:true}}},orderBy:[{createdAt:'desc'},{id:'desc'}],take:30,skip:(q.page-1)*30}),this.db.customerReview.count({where})]);return {data:rows.map(r=>({...safe(r),productName:r.item?.name??null,audit:r.audit})),total,page:q.page};}
  async moderate(id:string,body:ModerateReview,actor:string){return this.db.$transaction(async tx=>{await tx.$queryRaw`SELECT id FROM "CustomerReview" WHERE id=${id}::uuid FOR UPDATE`;const row=await tx.customerReview.findUnique({where:{id}});if(!row)throw new NotFoundException();if(row.status===body.status)return safe(row);const result=await tx.customerReview.update({where:{id},data:{status:body.status}});await tx.reviewAudit.create({data:{id:randomUUID(),reviewId:id,actor,fromStatus:row.status,toStatus:body.status,reason:body.reason}});return safe(result);});}
 }
@@ -56,7 +60,7 @@ function bearer(auth?:string){if(!auth?.startsWith('Bearer ')||auth.length>256)t
 @Controller('reviews') @UseFilters(BillingPersistenceFilter)
 export class ReviewController {
  constructor(private readonly reviews:ReviewService){}
- @Get('products') @Header('Cache-Control','no-store') ratings(@Query() q:RatingQuery){return this.reviews.ratings(q.ids);}
+ @Get('products') @Header('Cache-Control','no-store') ratings(@Query() q:RatingQuery){return this.reviews.ratings(q.ids,q.period);}
  @Get('mine') @Header('Cache-Control','no-store') own(@Headers('authorization') auth?:string){return this.reviews.own(bearer(auth));}
  @Post() @Header('Cache-Control','no-store') create(@Body() body:NewReview,@Headers('authorization') auth?:string,@Headers('idempotency-key') key?:string){if(!isUUID(key))throw new BadRequestException('Idempotency-Key debe ser UUID.');return this.reviews.create(body,bearer(auth),key!);}
 }

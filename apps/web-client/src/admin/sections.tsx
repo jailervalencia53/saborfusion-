@@ -15,7 +15,52 @@ function Categories({csrf,onUnauthorized}:Props){
  async function save(e:FormEvent){e.preventDefault();if(!draft)return;setBusy(true);try{const {id,...body}=draft;await adminRequest('/categories'+(id?'/'+id:''),id?'PATCH':'POST',body,csrf);setDraft(null);data.refresh();}catch(e){setError(message(e));if(e instanceof AdminError&&e.status===401)onUnauthorized();}finally{setBusy(false);}}
  return <><button className="admin-primary" onClick={()=>{setError('');setDraft({name:'',description:'',active:true});}}><Plus size={17}/>Agregar categoría</button>{data.error&&<p role="alert">{data.error}</p>}<div className="admin-mini-products">{data.data?.data.map(c=><article className="admin-product-tile" key={c.id}><span className="eyebrow">{c.active?'Activa':'Inactiva'}</span><h3>{c.name}</h3><p>{c.description}</p><button className="admin-subtle" onClick={()=>{setError('');setDraft({...c,description:c.description??''});}}>Editar</button></article>)}</div><Dialog open={!!draft} onOpenChange={o=>{if(!o&&!busy)setDraft(null);}}><DialogContent className="admin-dialog"><DialogTitle>{draft?.id?'Editar categoría':'Nueva categoría'}</DialogTitle><DialogDescription>Organiza los platos de la carta.</DialogDescription>{draft&&<form className="admin-form" onSubmit={save}><label>Nombre<input required maxLength={100} value={draft.name} onChange={e=>setDraft({...draft,name:e.target.value})}/></label><label>Descripción<textarea maxLength={1000} value={draft.description} onChange={e=>setDraft({...draft,description:e.target.value})}/></label><label className="admin-check"><input type="checkbox" checked={draft.active} onChange={e=>setDraft({...draft,active:e.target.checked})}/>Activa</label>{error&&<p role="alert">{error}</p>}<div className="admin-form-actions"><button type="button" className="admin-subtle" disabled={busy} onClick={()=>{setDraft(null);setError('');}}>Cancelar</button><button className="admin-primary" disabled={busy}>Guardar categoría</button></div></form>}</DialogContent></Dialog></>;
 }
-function Reviews({onUnauthorized}:Props){const [page,setPage]=useState(1);const data=useAdminData<{data:{id:string;stars:number;comment:string}[];total:number}>('/reviews?page='+page,onUnauthorized);return <>{data.error&&<p role="alert">{data.error}</p>}{data.loading&&<p role="status">Consultando reseñas…</p>}<div className="admin-reviews">{data.data?.data.map(r=><article key={r.id} className="admin-review"><div aria-label={r.stars+' de 5 estrellas'}>{[1,2,3,4,5].map(n=><Star key={n} size={18} fill={n<=r.stars?'currentColor':'none'} aria-hidden="true"/>)}</div><p>{r.comment||'Sin comentario.'}</p></article>)}</div>{data.data?.total===0&&<p>No hay reseñas todavía.</p>}<div className="admin-actions"><button className="admin-subtle" disabled={page===1||data.loading} onClick={()=>setPage(page-1)}>Anterior</button><span>Página {page}</span><button className="admin-subtle" disabled={!data.data||page*30>=data.data.total||data.loading} onClick={()=>setPage(page+1)}>Siguiente</button></div></>;}
+type AdminReview={id:string;stars:number;comment:string;kind:'PRODUCT'|'EXPERIENCE';status:'PENDING'|'APPROVED'|'HIDDEN';productName:string|null};
+function Reviews({csrf,onUnauthorized}:Props){
+ const [page,setPage]=useState(1);
+ const data=useAdminData<{data:AdminReview[];total:number}>('/reviews?page='+page,onUnauthorized);
+ const [selected,setSelected]=useState<AdminReview|null>(null);
+ const [reason,setReason]=useState('');
+ const [error,setError]=useState('');
+ const [busy,setBusy]=useState(false);
+ function close(){setSelected(null);setReason('');setError('');}
+ async function approve(event:FormEvent){
+  event.preventDefault();
+  if(!selected||busy)return;
+  const detail=reason.trim();
+  if(detail.length<10){setError('Escribe un motivo de al menos 10 caracteres.');return;}
+  setBusy(true);setError('');
+  try{
+   await adminRequest('/reviews/'+selected.id+'/moderate','POST',{status:'APPROVED',reason:detail},csrf);
+   close();data.refresh();
+  }catch(cause){
+   setError(message(cause));
+   if(cause instanceof AdminError&&cause.status===401)onUnauthorized();
+  }finally{setBusy(false);}
+ }
+ return <>
+  {data.error&&<p role="alert">{data.error}</p>}
+  {data.loading&&<p role="status">Consultando reseñas…</p>}
+  <div className="admin-reviews">{data.data?.data.map(review=><article key={review.id} className="admin-review">
+   {review.kind==='PRODUCT'&&review.productName&&<h3>{review.productName}</h3>}
+   <div aria-label={review.stars+' de 5 estrellas'}>{[1,2,3,4,5].map(n=><Star key={n} size={18} fill={n<=review.stars?'currentColor':'none'} aria-hidden="true"/>)}</div>
+   <p>{review.comment||'Sin comentario.'}</p>
+   {review.kind==='PRODUCT'&&review.status==='PENDING'&&<button className="admin-subtle" disabled={busy||data.loading} onClick={()=>setSelected(review)}>Aprobar valoración</button>}
+   {review.kind==='PRODUCT'&&review.status==='APPROVED'&&<small className="admin-pill">Aprobada</small>}
+  </article>)}</div>
+  {data.data?.total===0&&<p>No hay reseñas todavía.</p>}
+  <div className="admin-actions"><button className="admin-subtle" disabled={page===1||data.loading} onClick={()=>setPage(page-1)}>Anterior</button><span>Página {page}</span><button className="admin-subtle" disabled={!data.data||page*30>=data.data.total||data.loading} onClick={()=>setPage(page+1)}>Siguiente</button></div>
+  <Dialog open={selected!==null} onOpenChange={open=>{if(!open&&!busy)close();}}><DialogContent className="admin-dialog">
+   <DialogTitle>Aprobar valoración</DialogTitle>
+   <DialogDescription>{selected?.productName?'La valoración de '+selected.productName+' contará para el promedio del plato.':'La valoración contará para el promedio del plato.'}</DialogDescription>
+   <form className="admin-form" onSubmit={approve}>
+    <label>Motivo de aprobación<textarea value={reason} onChange={event=>setReason(event.target.value)} required minLength={10} maxLength={300}/></label>
+    {error&&<p className="admin-message" role="alert">{error}</p>}
+    <div className="admin-form-actions"><button type="button" className="admin-subtle" disabled={busy} onClick={close}>Cancelar</button><button className="admin-primary" disabled={busy}>{busy?'Aprobando…':'Confirmar aprobación'}</button></div>
+   </form>
+  </DialogContent></Dialog>
+ </>;
+}
 function download(base64:string,mime:string,name:string){const a=document.createElement('a');a.href='data:'+mime+';base64,'+base64;a.download=name;a.click();}
 function QrPreview({table,onUnauthorized}:{table:Table;onUnauthorized:()=>void}){const data=useAdminData<Qr>('/qr/'+table.id,onUnauthorized);return data.data?<img className="admin-qr" src={'data:image/png;base64,'+data.data.pngBase64} alt={'QR oficial de mesa '+table.number}/>:<p role={data.error?'alert':'status'}>{data.error??'Cargando QR…'}</p>;}
 function Tables({csrf,onUnauthorized}:Props){

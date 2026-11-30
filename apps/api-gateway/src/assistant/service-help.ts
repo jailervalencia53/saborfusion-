@@ -37,6 +37,6 @@ export function serviceHelp(message: string): string | undefined {
     return 'Escanea el QR de tu mesa y agrega los platos o bebidas de la carta. Abre Mi pedido, revisa cantidades y pulsa Revisar pedido. Elige el comprobante y confirma el pago según el método elegido. Cuando se confirme, podrás seguir el pedido en Mis pedidos.';
   }
   if (/^(?:hola|buenas|buen(?:os dias|as tardes|as noches))[.!?\s]*$|\b(?:que puedes hacer|como funciona (?:el |este )?sistema|que sabes hacer|como me puedes ayudar)\b/.test(question)) {
-    return 'Puedo consultar los platos, bebidas y categorías que están disponibles ahora, comparar precios y sugerirte opciones según tu presupuesto. También puedo guiarte para agregar al carrito, pagar, dividir la cuenta y hacer otro pedido durante la misma visita.';
+    return 'Puedo consultar los platos, bebidas y categorías que están disponibles ahora, comparar precios y sugerirte opciones según tu presupuesto. También puedo consultar los platos más y menos vendidos y los mejor valorados, y guiarte para agregar al carrito, pagar, dividir la cuenta y hacer otro pedido durante la misma visita.';
   }
 }

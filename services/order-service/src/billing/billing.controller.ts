@@ -1,13 +1,18 @@
 import { BadRequestException,Body,Controller,Get,Header,Headers,Param,ParseUUIDPipe,Post,Query,Res,UnauthorizedException,UseFilters } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createHash,timingSafeEqual } from 'node:crypto';
-import { isUUID } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsUUID, isUUID } from 'class-validator';
 import { BillingService,documentSummary } from './billing.service';
 import { BillingPdf } from './pdf.service';
 import { type Actor,DocumentQuery,IssueDocumentDto,PdfQuery,VoidDocumentDto } from './contracts';
 import type { DemoDocument } from '../generated/prisma/client';
 import { BillingPersistenceFilter } from './persistence.filter';
-import { AdminSalesSummary } from './admin-summary';
+import { AdminSalesSummary, reportPeriods, type ReportPeriod } from './admin-summary';
+
+class AssistantSalesQuery {
+ @IsArray() @ArrayMinSize(1) @ArrayMaxSize(500) @IsUUID('all',{each:true}) ids!:string[];
+ @IsIn(reportPeriods) period!:ReportPeriod;
+}
 interface BinaryResponse {setHeader:(key:string,value:string)=>void;send:(data:Buffer)=>void;}
 function bearer(auth?:string){if(!auth?.startsWith('Bearer ')||auth.length>256)throw new UnauthorizedException();return auth.slice(7);}
 function key(value:string|undefined){if(!value||!isUUID(value))throw new BadRequestException('Idempotency-Key debe ser UUID.');return value;}
@@ -35,6 +40,11 @@ export class InternalBillingController {
   const ids=beverageId===undefined?[]:Array.isArray(beverageId)?beverageId:[beverageId];
   if(ids.some(id=>typeof id!=='string'||!isUUID(id)))throw new BadRequestException('Identificador de bebida inválido.');
   return this.summary.get(ids);}
+ @Post('assistant/sales') @Header('Cache-Control','no-store')
+ assistantSales(@Body() body:AssistantSalesQuery,@Headers('authorization') auth?:string,@Headers('x-billing-actor') actor?:string) {
+  this.actor('ADMIN',auth,actor);
+  return this.summary.quantities(body.ids.map(id=>id.toLowerCase()),body.period);
+ }
  private actor(role:'ADMIN'|'WAITER',auth?:string,id?:string):Actor{
   const expected=this.config.get<string>(role==='ADMIN'?'BILLING_ADMIN_SERVICE_KEY':'BILLING_STAFF_SERVICE_KEY');const hash=(value:string)=>createHash('sha256').update(value).digest();
   if(!expected||!auth?.startsWith('Bearer ')||auth.length>256||!timingSafeEqual(hash(expected),hash(auth.slice(7)))||!id||! /^[a-zA-Z0-9._:-]{3,128}$/.test(id))throw new UnauthorizedException();return {role,id};
