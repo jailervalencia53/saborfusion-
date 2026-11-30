@@ -34,7 +34,42 @@ model Product {
   createdAt          DateTime @default(now()) @db.Timestamptz(3)
   updatedAt          DateTime @updatedAt @db.Timestamptz(3)
 
+  recipe             ProductRecipe?
+
   @@unique([categoryId, name])
   @@index([categoryId, available])
   @@index([available, name])
+}
+
+enum IngredientUnit {
+  KG
+  L
+  UNIT
+}
+
+model Ingredient {
+  id        String              @id @default(uuid()) @db.Uuid
+  name      String              @db.VarChar(100)
+  unit      IngredientUnit
+  quantity  Decimal?            @db.Decimal(12, 3)
+  version   Int                 @default(0)
+  updatedAt DateTime            @updatedAt @db.Timestamptz(3)
+  recipes   ProductIngredient[]
+}
+
+model ProductRecipe {
+  productId String              @id @db.Uuid
+  product   Product             @relation(fields: [productId], references: [id], onDelete: Cascade)
+  version   Int                 @default(0)
+  items     ProductIngredient[]
+}
+
+model ProductIngredient {
+  productId    String        @db.Uuid
+  ingredientId String        @db.Uuid
+  recipe       ProductRecipe @relation(fields: [productId], references: [productId], onDelete: Cascade)
+  ingredient   Ingredient    @relation(fields: [ingredientId], references: [id], onDelete: Restrict)
+
+  @@id([productId, ingredientId])
+  @@index([ingredientId])
 }

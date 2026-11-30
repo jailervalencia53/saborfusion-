@@ -2,6 +2,7 @@ import { BadGatewayException,Body,Controller,Get,Header,Headers,HttpException,In
 import { ConfigService } from '@nestjs/config';
 import { isUUID } from 'class-validator';
 import type { AdminRequest } from '../admin/admin-security';
+import { AdminMenuHttp } from '../admin/admin.controller';
 interface BinaryResponse {setHeader:(key:string,value:string)=>void;send:(value:Buffer)=>void;}
 function idempotency(key?:string){if(!key||!isUUID(key))throw new HttpException('Idempotency-Key debe ser UUID',400);return key;}
 @Injectable()
@@ -44,8 +45,12 @@ export class AdminBillingProxy {
 }
 @Controller('admin/summary')
 export class AdminSummaryProxy {
- constructor(private readonly http:BillingHttp){}
- @Get() @Header('Cache-Control','no-store') get(@Req() request:AdminRequest){return this.http.request('ADMIN','/internal/billing/admin/summary','GET',undefined,undefined,undefined,request.admin?.username);}
+ constructor(private readonly http:BillingHttp, private readonly menu:AdminMenuHttp){}
+ @Get() @Header('Cache-Control','no-store') async get(@Req() request:AdminRequest){
+  const {ids}=await this.menu.request('GET','/admin/beverage-ids') as {ids:string[]};
+  const query=new URLSearchParams(ids.map(id=>['beverageId',id]));
+  return this.http.request('ADMIN','/internal/billing/admin/summary?'+query,'GET',undefined,undefined,undefined,request.admin?.username);
+ }
 }
 @Controller('staff')
 export class StaffBillingProxy {

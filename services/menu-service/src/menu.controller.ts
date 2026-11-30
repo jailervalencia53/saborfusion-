@@ -22,6 +22,7 @@ export class AdminMenuController {
   @Post('categories') createCategory(@Body() body: CreateCategoryDto) { return this.menu.createCategory(body); }
   @Patch('categories/:id') updateCategory(@Param('id', new ParseUUIDPipe()) id: string, @Body() body: UpdateCategoryDto) { return this.menu.updateCategory(id, body); }
   @Delete('categories/:id') deleteCategory(@Param('id', new ParseUUIDPipe()) id: string) { return this.menu.deleteCategory(id); }
+  @Get('beverage-ids') beverageIds() { return this.menu.beverageIds(); }
   @Get('products') products(@Query() query: ProductQueryDto) { return this.menu.products(query, false); }
   @Get('products/:id') product(@Param('id', new ParseUUIDPipe()) id: string) { return this.menu.product(id, false); }
   @Post('products') createProduct(@Body() body: CreateProductDto) { return this.menu.createProduct(body); }

@@ -10,6 +10,7 @@ import request from 'supertest';
 import { PrismaService } from '../src/prisma.service';
 import { BillingPdf } from '../src/billing/pdf.service';
 import { receiver } from '../src/billing/contracts';
+import { AdminSalesSummary } from '../src/billing/admin-summary';
 let app:INestApplication,db:PrismaService,server:Server,source:Server,first='',second='',legacy='',pending='';
 const grant=randomUUID(),otherGrant=randomUUID(),table=randomUUID(),visit=randomUUID(),product=randomUUID(),token='a'.repeat(64),otherToken='b'.repeat(64),adminKey='D'.repeat(48),staffKey='W'.repeat(48),tableRead='R'.repeat(48);
 let revoked=false,open=true,receiptId='';const owned:string[]=[];
@@ -111,4 +112,30 @@ it('detalle de pedidos para mozo conserva precios históricos, método real y me
  await db.checkout.update({where:{orderId:second},data:{settledMethod:'YAPE'}});
  const response=await request(server).get('/internal/staff/orders?tableId='+table).auth(key,{type:'bearer'}).expect(200);
  const order=response.body.data.find((row:{id:string})=>row.id===second);assert.equal(order.totalCents,'3030');assert.equal(order.paidCents,'3030');assert.deepEqual(order.payments,[{method:'YAPE',amountCents:'3030'}]);assert.equal(order.documents[0].kind,'FACTURA');assert.ok(!JSON.stringify(response.body).includes('12345678'));assert.ok(!JSON.stringify(response.body).includes('receiver'));
+});
+
+it('rankeos de platos por hora de Lima suman por producto y excluyen cancelados y bebidas', async () => {
+ const dayProduct=randomUUID(),weekProduct=randomUUID(),monthProduct=randomUUID(),drink=randomUUID(),cancelled=randomUUID();
+ const rows = [
+  {id:dayProduct,name:'Causa anterior',quantity:2,paidAt:'2026-03-18T06:00:00Z'},
+  {id:dayProduct,name:'Causa limeña',quantity:4,paidAt:'2026-03-18T10:00:00Z'},
+  {id:weekProduct,name:'Lomo saltado',quantity:8,paidAt:'2026-03-18T04:59:00Z'},
+  {id:monthProduct,name:'Ají de gallina',quantity:14,paidAt:'2026-03-05T18:00:00Z'},
+  {id:drink,name:'Chicha morada',quantity:40,paidAt:'2026-03-18T10:30:00Z'},
+  {id:cancelled,name:'Anulado',quantity:99,paidAt:'2026-03-18T11:00:00Z'},
+ ];
+ for(const row of rows){
+  const totalCents=BigInt(row.quantity)*1000n;
+  const order=await db.order.create({data:{id:randomUUID(),clientGrantId:grant,diningSessionId:visit,tableId:table,tableNumber:10,fulfillment:'DINE_IN',status:row.id===cancelled?'CANCELLED':'PENDING',totalCents,idempotencyKey:randomUUID(),requestHash:'f'.repeat(64),items:{create:{id:randomUUID(),productId:row.id,name:row.name,quantity:row.quantity,unitPriceCents:1000n,subtotalCents:totalCents}}}});
+  owned.push(order.id);
+  await db.checkout.create({data:{id:randomUUID(),clientGrantId:grant,diningSessionId:visit,tableId:table,tableNumber:10,method:'CASH',status:'PAID',paidAt:new Date(row.paidAt),totalCents,request:{},snapshot:{},requestHash:'f'.repeat(64),idempotencyKey:randomUUID(),expiresAt:new Date('2026-03-30'),orderId:order.id}});
+ }
+ const summary=await app.get(AdminSalesSummary).get([drink],new Date('2026-03-18T12:00:00Z'));
+ assert.deepEqual(summary.topDishes.day,{productId:dayProduct,name:'Causa limeña',quantity:6,totalCents:'6000'});
+ assert.equal(summary.topDishes.week?.productId,weekProduct);
+ assert.equal(summary.topDishes.month?.productId,monthProduct);
+ assert.deepEqual(summary.bestSellers.map(dish=>dish.productId),[monthProduct,weekProduct,dayProduct]);
+ const invalid = '/internal/billing/admin/summary?beverageId=invalido';
+ await request(server).get(invalid).expect(401);
+ await internal(request(server).get(invalid)).expect(400);
 });

@@ -84,6 +84,34 @@ describe('Menu HTTP + PostgreSQL real', () => {
     await request(server).get('/admin/categories').set('Authorization', auth).expect(404);
     config.set('MENU_ADMIN_ENABLED', true);
   });
+  it('solo administración edita saldos decimales y una receta conserva su versión', async () => {
+    await request(server).get('/admin/ingredients').expect(401);
+    await request(server).get('/ingredients').expect(404);
+    const input = { name: prefix + '-arroz', unit: 'KG', quantity: null };
+    const created = await request(server).post('/admin/ingredients').set('Authorization', auth).send(input).expect(201);
+    const ingredientId = created.body.id as string;
+    const ingredientPath = '/admin/ingredients/' + ingredientId;
+    const recipePath = '/admin/recipes/' + product.id;
+    try {
+      assert.equal(created.body.quantity, null);
+      await request(server).post('/admin/ingredients').set('Authorization', auth).send({ ...input, name: input.name.toUpperCase() }).expect(409);
+      await request(server).patch(ingredientPath).set('Authorization', auth).send({ ...input, quantity: '-1', version: 0 }).expect(400);
+      const counted = await request(server).patch(ingredientPath).set('Authorization', auth).send({ ...input, quantity: '2.375', version: 0 }).expect(200);
+      assert.equal(counted.body.quantity, '2.375');
+      await request(server).patch(ingredientPath).set('Authorization', auth).send({ ...input, quantity: '1', version: 0 }).expect(409);
+      await request(server).patch(recipePath).set('Authorization', auth).send({ ingredientIds: [randomUUID()], version: 0 }).expect(400);
+      await request(server).patch(recipePath).set('Authorization', auth).send({ ingredientIds: [ingredientId], version: 0 }).expect(200);
+      const current = await request(server).get('/admin/recipes').set('Authorization', auth).expect(200);
+      assert.deepEqual(current.body.data.find((row: { productId: string }) => row.productId === product.id).ingredientIds, [ingredientId]);
+      await request(server).patch(recipePath).set('Authorization', auth).send({ ingredientIds: [], version: 0 }).expect(409);
+      const cleared = await request(server).patch(recipePath).set('Authorization', auth).send({ ingredientIds: [], version: 1 }).expect(200);
+      assert.deepEqual(cleared.body.ingredientIds, []);
+    } finally {
+      await prisma.productRecipe.deleteMany({ where: { productId: product.id } });
+      await prisma.ingredient.deleteMany({ where: { id: ingredientId } });
+    }
+  });
+
   it('solo lista categorías activas y respeta búsqueda y paginación', async () => {
     const response = await request(server).get('/categories').query({ q: prefix, page: 1, limit: 1 }).expect(200);
     const list = response.body as Listing;

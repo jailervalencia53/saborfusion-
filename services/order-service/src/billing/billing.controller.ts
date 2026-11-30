@@ -30,7 +30,11 @@ export class ClientDocumentController {
 @UseFilters(BillingPersistenceFilter)
 export class InternalBillingController {
  constructor(private readonly billing:BillingService,private readonly pdf:BillingPdf,private readonly config:ConfigService,private readonly summary:AdminSalesSummary){}
- @Get('admin/summary') @Header('Cache-Control','no-store') summaryGet(@Headers('authorization') auth?:string,@Headers('x-billing-actor') actor?:string){this.actor('ADMIN',auth,actor);return this.summary.get();}
+ @Get('admin/summary') @Header('Cache-Control','no-store') summaryGet(@Query('beverageId') beverageId?:string|string[],@Headers('authorization') auth?:string,@Headers('x-billing-actor') actor?:string){
+  this.actor('ADMIN',auth,actor);
+  const ids=beverageId===undefined?[]:Array.isArray(beverageId)?beverageId:[beverageId];
+  if(ids.some(id=>typeof id!=='string'||!isUUID(id)))throw new BadRequestException('Identificador de bebida inválido.');
+  return this.summary.get(ids);}
  private actor(role:'ADMIN'|'WAITER',auth?:string,id?:string):Actor{
   const expected=this.config.get<string>(role==='ADMIN'?'BILLING_ADMIN_SERVICE_KEY':'BILLING_STAFF_SERVICE_KEY');const hash=(value:string)=>createHash('sha256').update(value).digest();
   if(!expected||!auth?.startsWith('Bearer ')||auth.length>256||!timingSafeEqual(hash(expected),hash(auth.slice(7)))||!id||! /^[a-zA-Z0-9._:-]{3,128}$/.test(id))throw new UnauthorizedException();return {role,id};

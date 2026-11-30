@@ -40,6 +40,11 @@ export class MenuService {
     return { data: products.map(serializeProduct), meta: { page: query.page, limit: query.limit, total, totalPages: Math.ceil(total / query.limit) } };
   }
 
+  async beverageIds() {
+    const products = await this.prisma.product.findMany({ where: { category: { name: { equals: 'Bebidas', mode: 'insensitive' } } }, select: { id: true } });
+    return { ids: products.map(product => product.id) };
+  }
+
   async product(id: string, publicOnly = true) {
     const product = await this.prisma.product.findFirst({ where: { id, ...(publicOnly ? { available: true, category: { active: true } } : {}) } });
     if (!product) throw new NotFoundException('Producto no encontrado');

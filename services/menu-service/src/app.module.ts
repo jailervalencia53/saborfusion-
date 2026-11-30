@@ -9,6 +9,8 @@ import { PrismaService } from './prisma.service';
 import { MenuService } from './menu.service';
 import { AdminMenuController, MenuController } from './menu.controller';
 import { HealthController } from './health.controller';
+import { PantryController } from './pantry.controller';
+import { PantryService } from './pantry.service';
 
 if (process.env.NODE_ENV !== 'test') config({ path: resolve(__dirname, '../../../.env'), quiet: true });
 
@@ -22,7 +24,7 @@ if (process.env.NODE_ENV !== 'test') config({ path: resolve(__dirname, '../../..
       return result.value as Record<string, unknown>;
     },
   })],
-  controllers: [MenuController, AdminMenuController, HealthController],
-  providers: [PrismaService, MenuService, AdminGuard],
+  controllers: [MenuController, AdminMenuController, PantryController, HealthController],
+  providers: [PrismaService, MenuService, PantryService, AdminGuard],
 })
 export class AppModule {}

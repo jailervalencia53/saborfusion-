@@ -11,7 +11,7 @@ it('ventas usa medianoche de Lima y lunes, incluso al cambiar mes y año',()=>{
  const q=salesPeriods(new Date('2027-01-01T12:00:00Z'));assert.equal(q.week.toISOString(),'2026-12-28T05:00:00.000Z');assert.equal(q.earliest.toISOString(),q.week.toISOString());
 });
 it('resumen suma céntimos exactos y aportes compartidos una vez, con métodos reales',async()=>{
- const now=new Date(),tx={checkout:{findMany:async(args:any)=>{assert.equal(args.where.sharedCharge,null);return [{totalCents:10n,paidAt:now,method:'DIGITAL_SIMULATED',settledMethod:'CASH'}];}},sharedPart:{findMany:async()=>[{amountCents:20n,paidAt:now,method:'YAPE'}]},order:{groupBy:async()=>[{fulfillment:'DINE_IN',_count:{_all:1}}]},orderItem:{groupBy:async()=>[]},customerReview:{count:async()=>2}};
+ const now=new Date(),tx={checkout:{findMany:async(args:any)=>{assert.equal(args.where.sharedCharge,null);return [{totalCents:10n,paidAt:now,method:'DIGITAL_SIMULATED',settledMethod:'CASH'}];}},sharedPart:{findMany:async()=>[{amountCents:20n,paidAt:now,method:'YAPE'}]},order:{groupBy:async()=>[{fulfillment:'DINE_IN',_count:{_all:1}}]},$queryRaw:async()=>[],customerReview:{count:async()=>2}};
  const db={$transaction:async(callback:any)=>callback(tx)};
  const result=await new AdminSalesSummary(db as any).get();assert.equal(result.todayCents,'30');assert.equal(result.monthCents,'30');assert.equal(result.methods.length,2);assert.equal(result.dineIn,1);assert.equal(result.takeaway,0);assert.equal(result.fiveStars,2);
 });

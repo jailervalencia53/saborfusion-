@@ -31,6 +31,16 @@ export class AdminMenuProxyController {
   @Post('products') createProduct(@Body() body:unknown){return this.menu.request('POST','/admin/products',body);}
   @Patch('products/:id') updateProduct(@Param('id',new ParseUUIDPipe()) id:string,@Body() body:unknown){return this.menu.request('PATCH','/admin/products/'+id,body);}
   @Delete('products/:id') archiveProduct(@Param('id',new ParseUUIDPipe()) id:string){return this.menu.request('DELETE','/admin/products/'+id);}
+  @Get('ingredients') @Header('Cache-Control','no-store')
+  ingredients(){return this.menu.request('GET','/admin/ingredients');}
+  @Post('ingredients')
+  createIngredient(@Body() body:unknown){return this.menu.request('POST','/admin/ingredients',body);}
+  @Patch('ingredients/:id')
+  updateIngredient(@Param('id',new ParseUUIDPipe()) id:string,@Body() body:unknown){return this.menu.request('PATCH','/admin/ingredients/'+id,body);}
+  @Get('recipes') @Header('Cache-Control','no-store')
+  recipes(){return this.menu.request('GET','/admin/recipes');}
+  @Patch('recipes/:id')
+  setRecipe(@Param('id',new ParseUUIDPipe()) id:string,@Body() body:unknown){return this.menu.request('PATCH','/admin/recipes/'+id,body);}
   @Get('categories') @Header('Cache-Control','no-store') categories(@Query() query:Record<string,string>){return this.menu.request('GET','/admin/categories?'+this.query(query));}
   @Post('categories') createCategory(@Body() body:unknown){return this.menu.request('POST','/admin/categories',body);}
   @Patch('categories/:id') updateCategory(@Param('id',new ParseUUIDPipe()) id:string,@Body() body:unknown){return this.menu.request('PATCH','/admin/categories/'+id,body);}
