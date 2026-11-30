@@ -132,3 +132,15 @@ describe('Persistencia validada y temporal', () => {
     expect(restoreCart({ getItem: () => { throw new Error('SecurityError'); } }).items).toEqual([]);
   });
 });
+
+it('agrega una nota al crear la línea y protege las indicaciones que ya estaban guardadas',()=>{
+ const productState=add();
+ const product={id:'product-1',categoryId:'category-1',name:'Plato de prueba',description:'',price:'0.10',currency:'PEN' as const,imageUrl:null,available:true,preparationMinutes:10};
+ const withNotes=cartReducer(emptyCart(),{type:'add',product,notes:'Sin cebolla'});
+ expect(withNotes.items[0]).toMatchObject({quantity:1,notes:'Sin cebolla'});
+ const result=cartReducer(withNotes,{type:'add',product,notes:'Sin sal',displayedPrice:'0.20'});
+ expect(result.items).toEqual(withNotes.items);
+ expect(result.announcement.text).toContain('El carrito usa una indicación');
+ expect(cartReducer(withNotes,{type:'add',product,notes:'Sin cebolla'}).items[0]).toMatchObject({quantity:2,notes:'Sin cebolla'});
+ expect(cartReducer(productState,{type:'add',product,notes:'Sin cebolla'}).items).toEqual(productState.items);
+});

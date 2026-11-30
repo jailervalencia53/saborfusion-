@@ -5,11 +5,12 @@ import {AI_SELECTOR,type Selector} from './ollama.provider';
 import {serviceHelp} from './service-help';
 import {menuAnswer,menuCategory} from './menu-questions';
 import {rankMenu, rankingRequest, readRatings} from './rankings';
-import {candidates,cents,choose,constraints,dessert,drink,money,relevance,normalize,type MenuProduct} from './policy';
+import {preparationRequest} from './preparation';
+import {candidates,cents,choose,constraints,dessert,drink,foodSafetyQuestion,money,relevance,normalize,type MenuProduct} from './policy';
 const uuid=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 interface Page{data:unknown[];meta:{totalPages:number}}
 interface Category{id:string;name:string;active:boolean}
-export interface AssistantAnswer{message:string;source:'ollama'|'catalog';reason:string;products:(MenuProduct&{quantity:number})[];budgetCents:number|null;totalCents:number;selection:'alternatives'|'combination';elapsedMs:number}
+export interface AssistantAnswer{message:string;source:'ollama'|'catalog';reason:string;products:(MenuProduct&{quantity:number;notes?:string})[];budgetCents:number|null;totalCents:number;selection:'alternatives'|'combination';elapsedMs:number}
 @Injectable()
 export class AssistantService{
  private active=0;
@@ -25,10 +26,11 @@ export class AssistantService{
  async chat(message:string,history:string[]=[]):Promise<AssistantAnswer>{
   const started=Date.now(),c=constraints(message,history),base={source:'catalog' as const,reason:'catalog',products:[],budgetCents:c.budgetCents,totalCents:0,selection:'alternatives' as const,elapsedMs:0};
   if(c.private)return {...base,reason:'privacy',message:'Por privacidad, no envíes DNI, RUC, claves ni datos de pago al chat. Puedo ayudarte con platos, bebidas y presupuesto.'};
-  if(c.restriction)return {...base,message:'No puedo confirmar ingredientes completos, alérgenos ni características dietéticas con los datos de la carta. Consulta al personal antes de elegir; puedo ayudarte a comparar precios y tiempos registrados.'};
+  const preparation = c.unsafe ? null : preparationRequest(message);
+  if((c.restriction&&!preparation)||(preparation&&[message,...history].some(foodSafetyQuestion)))return {...base,message:'No puedo confirmar ingredientes completos, alérgenos ni características dietéticas con los datos de la carta. Consulta al personal antes de elegir; puedo ayudarte a comparar precios y tiempos registrados.'};
   const rankingQuestion = c.unsafe ? null : rankingRequest(message, history);
   const help = serviceHelp(message);
-  if (help && !c.unsafe && !rankingQuestion) return {...base,reason:'help',message:help,budgetCents:null,elapsedMs:Date.now()-started};
+  if (help && !c.unsafe && !rankingQuestion && !preparation) return {...base,reason:'help',message:help,budgetCents:null,elapsedMs:Date.now()-started};
   if(c.unclearBudget)return {...base,message:'¿Cuál es tu presupuesto en soles? Escríbelo, por ejemplo, como S/ 30 para que pueda comprobar el total.'};
   const unavailable = {...base,reason:'catalog-unavailable',message:'La carta no responde en este momento. Puedes volver a intentarlo o preguntar cómo pedir y pagar.'};
   const catalog = await Promise.all([this.pages('/products'),this.pages('/categories')]).catch(() => null);
@@ -37,6 +39,26 @@ export class AssistantService{
   const categories = this.categories(cats);
   const available = raw.map(p=>this.product(p,categories)).filter((p):p is MenuProduct=>p!==null);
   const category = menuCategory(message,categories);
+  if (preparation) {
+    const dish = preparation.dish || history.at(-1);
+    const catalog = raw.map(item=>this.product(item,categories,true)).filter((item):item is MenuProduct=>item!==null);
+    const matching = dish ? menuAnswer('Quiero '+dish,categories,catalog)?.products ?? [] : [];
+    const answer = {...base,reason:'preparation',budgetCents:null,elapsedMs:Date.now()-started};
+    if (!matching.length) return {...answer,message:'¿A qué plato de la carta quieres añadir la indicación «'+preparation.notes+'»?'};
+    if (matching.every(item=>!item.available)) return {...answer,message:matching.map(item=>item.name).join(', ')+' figura como agotado en la carta. Cuando vuelva a estar disponible podrás solicitar «'+preparation.notes+'».'};
+    const checked = await Promise.all(matching.filter(item=>item.available).map(async item=>{
+      try {
+        const product = this.product(await this.menu.get('/products/'+item.id),categories);
+        return product ? {...product,quantity:1,notes:preparation.notes} : null;
+      }catch{return null;}
+    }));
+    const products = checked.filter((item):item is NonNullable<typeof item>=>item!==null);
+    if (!products.length) return {...answer,message:'No pude verificar la disponibilidad del plato en este momento. Vuelve a consultar la carta.'};
+    const intro = products.length===1
+      ? 'Puedes pedir '+products[0]!.name+' con la indicación «'+preparation.notes+'».'
+      : 'Elige a cuál de estos platos quieres añadir la indicación «'+preparation.notes+'».';
+    return {...answer,products,message:intro+' Pulsa Agregar con indicación y podrás revisarla en Mi pedido. Cocina confirmará si puede preparar el plato así.'};
+  }
   if (rankingQuestion) {
     const text = ' ' + normalize(message).replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
     const catalog = raw.map(item=>this.product(item,categories,true)).filter((item):item is MenuProduct=>item!==null);

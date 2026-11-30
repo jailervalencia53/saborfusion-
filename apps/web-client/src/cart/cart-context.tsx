@@ -75,7 +75,7 @@ function useCartState() {
     };
   }, [refresh]);
 
-  const add = useCallback(async (displayed: Product) => {
+  const add = useCallback(async (displayed: Product, notes?: string) => {
     if(lockedRef.current){dispatch({type:'announce',text:'Recupera la confirmación pendiente antes de modificar el carrito.'});return;}
     if (!displayed.available) { dispatch({ type: 'announce', text: `${displayed.name} no está disponible y no se añadió.` }); return; }
     if (pendingAdds.current.has(displayed.id)) return;
@@ -91,8 +91,7 @@ function useCartState() {
         dispatch({ type: 'sync', results: [{ id: current.id, unavailable: true }] });
         dispatch({ type: 'announce', text: `${current.name} ya no está disponible y no se añadió.` });
       } else {
-        dispatch({ type: 'add', product: current });
-        if (current.price !== displayed.price) dispatch({ type: 'announce', text: `El precio de ${current.name} se actualizó a ${current.price} PEN. Se añadió al carrito con el precio vigente.` });
+        dispatch({ type: 'add', product: current, displayedPrice: displayed.price, notes });
       }
     } catch (error: unknown) {
       if (!mounted.current) return;

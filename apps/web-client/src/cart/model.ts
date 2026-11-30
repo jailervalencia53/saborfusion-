@@ -26,7 +26,7 @@ export interface CartState {
 }
 export type CheckResult = { id: string; product: Product } | { id: string; unavailable: true } | { id: string; failed: true };
 export type CartAction =
-  | { type: 'add'; product: Product }
+  | { type: 'add'; product: Product; notes?: string; displayedPrice?: string }
   | { type: 'quantity'; id: string; delta: 1 | -1 }
   | { type: 'remove'; id: string }
   | { type: 'clear' }
@@ -57,12 +57,19 @@ export function cartReducer(state: CartState, action: CartAction): CartState {
       if (!action.product.available) return announce(state, `${action.product.name} no está disponible y no se añadió.`);
       const price = priceToCents(action.product.price);
       const existing = state.items.find(item => item.productId === action.product.id);
+      const notes = action.notes?.trim().slice(0, MAX_NOTES);
+      if (notes && existing && notes.toLocaleLowerCase('es') !== existing.notes.trim().toLocaleLowerCase('es')) {
+        return announce(state, `Ya tienes ${existing.name} en Mi pedido. El carrito usa una indicación para todas sus porciones. Revísala antes de agregar otra.`);
+      }
       if (existing && existing.quantity >= MAX_QUANTITY) return announce(state, `El máximo es ${MAX_QUANTITY} unidades por plato.`);
       if (!existing && state.items.length >= MAX_LINES) return announce(state, `El carrito admite hasta ${MAX_LINES} platos distintos.`);
       const change = existing && existing.unitPriceCents !== price ? [`El precio de ${action.product.name} cambió de ${formatCents(existing.unitPriceCents)} a ${formatCents(price)}.`] : [];
-      const line: CartLine = { productId: action.product.id, imageUrl:action.product.imageUrl, name: action.product.name, unitPriceCents: price, quantity: (existing?.quantity ?? 0) + 1, notes: existing?.notes ?? '', available: true, verification: 'checked' };
+      const line: CartLine = { productId: action.product.id, imageUrl:action.product.imageUrl, name: action.product.name, unitPriceCents: price, quantity: (existing?.quantity ?? 0) + 1, notes: existing?.notes ?? notes ?? '', available: true, verification: 'checked' };
       const items = existing ? state.items.map(item => item.productId === line.productId ? line : item) : [...state.items, line];
-      return announce(withNotices({ ...state, items }, change), `${change.join(' ')} ${line.name} añadido al carrito. Cantidad: ${line.quantity}.`.trim());
+      const text = action.displayedPrice !== undefined && action.displayedPrice !== action.product.price
+        ? `El precio de ${line.name} se actualizó a ${action.product.price} PEN. Se añadió al carrito con el precio vigente.`
+        : `${change.join(' ')} ${line.name} añadido al carrito. Cantidad: ${line.quantity}.`.trim();
+      return announce(withNotices({ ...state, items }, change), text);
     }
     case 'quantity': {
       const line = state.items.find(item => item.productId === action.id);

@@ -177,3 +177,42 @@ it('diferencia un servicio de ventas no disponible de un período sin ventas', a
  assert.deepEqual(reply.products,[]);
  assert.equal(fixture.calls(),0);
 });
+
+it('entiende ceviche sin cebolla como indicación para cocina aunque quiero tenga una errata',async()=>{
+ const f=setup('offline');
+ f.products[0]!.name='Ceviche clásico';
+ const r=await f.service.chat('queiro ceviche pero sin cebolla\\');
+ assert.equal(r.reason,'preparation');
+ assert.match(r.message,/Ceviche clásico.*Sin cebolla.*Agregar con indicación/s);
+ assert.match(r.message,/Cocina confirmará/);
+ assert.equal(r.products.length,1);
+ assert.equal(r.products[0]?.notes,'Sin cebolla');
+ assert.equal(r.products[0]?.id,id(1));
+ assert.ok(f.paths.includes('/products/'+id(1)));
+ assert.equal(f.calls(),0);
+ const follow=await f.service.chat('sin la cebolla',['Quiero ceviche']);
+ assert.equal(follow.products[0]?.notes,'Sin cebolla');
+ const missing=await f.service.chat('sin cebolla, por favor');
+ assert.equal(missing.products.length,0);
+ assert.match(missing.message,/A qué plato/);
+});
+
+it('mantiene las consultas de alergia separadas y no permite agregar un plato agotado',async()=>{
+ const f=setup('offline');
+ f.products[0]!.name='Ceviche clásico';
+ for(const [question,history] of [
+  ['Quiero ceviche sin cebolla, soy alérgica',[]],
+  ['Quiero ceviche sin cebolla',['Tengo alergia a la cebolla']],
+ ] as [string,string[]][]){
+  const answer=await f.service.chat(question,history);
+  assert.match(answer.message,/alérgenos/);
+  assert.deepEqual(answer.products,[]);
+ }
+ assert.deepEqual(f.paths,[]);
+ const soldOut={...f.products[0]!,available:false,stockQuantity:0};
+ f.products[0]=soldOut;
+ const result=await f.service.chat('Quiero ceviche sin cebolla');
+ assert.match(result.message,/Ceviche clásico.*agotado/);
+ assert.deepEqual(result.products,[]);
+ assert.equal(f.calls(),0);
+});

@@ -143,6 +143,28 @@ describe('Carta digital', () => {
     expect(await screen.findByRole('dialog')).toHaveTextContent('Pregunta por la carta, tu presupuesto o cómo hacer un pedido.');
     expect(fetchMock.mock.calls.every(([, init]) => !init?.method || init.method === 'GET')).toBe(true);
   });
+  it('guarda la indicación del asistente en el carrito cuando se agrega el plato', async () => {
+    const original = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation((input, init) => String(input).endsWith('/api/assistant/chat')
+      ? Promise.resolve(json({
+        message: 'Puedes pedir Lomo saltado con la indicación «Sin cebolla».',
+        source: 'catalog', reason: 'preparation', products: [{ ...products[0], quantity: 1, priceCents: 3800, notes: 'Sin cebolla', rating: null }],
+        budgetCents: null, totalCents: 0, selection: 'alternatives',
+      }, 201))
+      : original(input, init));
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole('button', { name: 'Asistente Saborfusión' }));
+    const assistant = await screen.findByRole('dialog', { name: 'Asistente Saborfusión' });
+    await user.type(within(assistant).getByLabelText('Tu pregunta gastronómica'), 'quiero lomo sin cebolla');
+    await user.click(within(assistant).getByRole('button', { name: 'Enviar pregunta' }));
+    await user.click(await within(assistant).findByRole('button', { name: 'Agregar Lomo saltado al carrito' }));
+    const cart = await screen.findByRole('button', { name: 'Abrir carrito, 1 producto', hidden: true });
+    await user.keyboard('{Escape}');
+    await user.click(cart);
+    const drawer = await screen.findByRole('dialog');
+    expect(within(drawer).getByLabelText('Observaciones para Lomo saltado')).toHaveValue('Sin cebolla');
+  });
   it('rechaza respuestas incompatibles de la API en vez de mostrarlas como platos', async () => {
     fetchMock.mockResolvedValue(json(page([{ name: 'Registro incompleto' }])));
     await expect(getProducts({ page: 1, q: '', categoryId: '' }, new AbortController().signal)).rejects.toThrow('Respuesta del menú no válida');

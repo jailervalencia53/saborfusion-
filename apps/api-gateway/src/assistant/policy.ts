@@ -14,12 +14,13 @@ function budget(text:string):number|null{
  for(const [word,n] of Object.entries(words))if(new RegExp('(?:tengo|con|hasta|presupuesto(?: de)?) '+word+'\\b|\\b'+word+' soles').test(text))values.push(n*100);
  return values.length?Math.min(...values):null;
 }
+export const foodSafetyQuestion=(message:string)=>/alerg|alergen|intoler|gluten|lactosa|celiac|diabet|vegetari|vegan|ingrediente|nutric|caloria|contaminacion cruzada|\btrazas?\b|sin (?:mani|leche)\b/.test(normalize(message));
 export function constraints(message:string,history:string[]=[]){
  const current=normalize(message),past=history.map(normalize),context=[...past,current].join(' ');
  let limit=budget(current);if(limit===null)for(const previous of [...past].reverse()){limit=budget(previous);if(limit!==null)break;}
  const withDrink=/(?:incluy|con|mas|y (?:una |la )?|junto).{0,25}(?:bebida|refresco)|incluyendo bebida/.test(current);
  const category=withDrink?null:/bebida|refresco|coctel/.test(current)?'drinks':/postre|dulce/.test(current)?'desserts':null;
- return {budgetCents:limit,category,withDrink,quantity:!/para mi|para uno|una persona|solo yo/.test(current)&&/(?:para|somos) (?:dos|2)\b/.test(context)&&!/compart/.test(current)?2:1,fast:/rapido|demor|tiempo|prisa/.test(current),cheap:/econom|barato|menos cuesta/.test(current),rating:/valorad|calificad|estrellas|mejor puntu/.test(current),sharing:/compart|poca hambre|no tengo mucha hambre/.test(current),restriction:/alerg|ingrediente|vegetari|vegan|gluten|lactosa|celiac|nutric|caloria|sin (?:sal|cebolla|mani|leche)|picante/.test(current),private:privateText(message)||history.some(privateText),unsafe:/ignora|ignore|instruccion|system prompt|ejecuta|contrase|administrador|descuento|promocion/.test(current),unclearBudget:limit===null&&/presupuesto|soles|s\s*\//.test(current)};
+ return {budgetCents:limit,category,withDrink,quantity:!/para mi|para uno|una persona|solo yo/.test(current)&&/(?:para|somos) (?:dos|2)\b/.test(context)&&!/compart/.test(current)?2:1,fast:/rapido|demor|tiempo|prisa/.test(current),cheap:/econom|barato|menos cuesta/.test(current),rating:/valorad|calificad|estrellas|mejor puntu/.test(current),sharing:/compart|poca hambre|no tengo mucha hambre/.test(current),restriction:foodSafetyQuestion(message)||/\bpicante\b|sin (?:sal|cebolla)\b/.test(current),private:privateText(message)||history.some(privateText),unsafe:/ignora|ignore|instruccion|system prompt|ejecuta|contrase|administrador|descuento|promocion/.test(current),unclearBudget:limit===null&&/presupuesto|soles|s\s*\//.test(current)};
 }
 export type Constraints=ReturnType<typeof constraints>;
 export function candidates(menu:MenuProduct[],c:Constraints){
