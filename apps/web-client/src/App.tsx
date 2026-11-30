@@ -93,7 +93,6 @@ function MenuApp() {
       <div className="header-inner container">
         <div className="header-identity"><a href="#inicio" className="brand" aria-label="Saborfusión Restaurant, inicio"><RestaurantBrand/></a><TableBanner/></div>
         <AttentionButton/><CustomerAccount/><Button variant="ghost" className="orders-trigger" ref={ordersTrigger} aria-label="Mis pedidos" onClick={()=>setOrdersOpen(true)}><ReceiptText size={18} aria-hidden="true"/><span>Mis pedidos</span></Button>
-        <Button variant="outline" className="cart-trigger" onClick={event => { cartTrigger.current = event.currentTarget; setCartOpen(true); }} aria-label={`Abrir carrito, ${cart.count} ${cart.count === 1 ? 'producto' : 'productos'}`}><ShoppingBag size={18} aria-hidden="true" /><span>Mi pedido</span><b className="cart-badge" aria-hidden="true">{cart.count}</b></Button>
       </div>
     </header>
 
@@ -142,13 +141,16 @@ function MenuApp() {
     </main>
 
     <footer className="site-footer container"><a href="#inicio" className="brand footer-brand" aria-label="Saborfusión Restaurant"><RestaurantBrand/></a><p>El Perú se disfruta a la mesa.</p><a href="#carta">Volver a la carta ↑</a></footer>
-    <Button className="assistant-trigger assistant-live" onClick={event=>{trigger.current=event.currentTarget;setAssistantOpen(true);}} aria-label="Asistente Saborfusión"><Sparkles size={19} aria-hidden="true"/><span>Asistente Saborfusión<small>Te ayudamos a elegir</small></span></Button>
+    <div className="floating-actions">
+      <Button className="cart-trigger" onClick={event => { cartTrigger.current = event.currentTarget; setCartOpen(true); }} aria-label={`Abrir carrito, ${cart.count} ${cart.count === 1 ? 'producto' : 'productos'}`}><ShoppingBag size={18} aria-hidden="true" /><span>Mi pedido</span><b className="cart-badge" aria-hidden="true">{cart.count}</b></Button>
+      <Button className="assistant-trigger assistant-live" onClick={event=>{trigger.current=event.currentTarget;setAssistantOpen(true);}} aria-label="Asistente Saborfusión"><Sparkles size={19} aria-hidden="true"/><span>Asistente Saborfusión<small>Te ayudamos a elegir</small></span></Button>
+      {!cartOpen && selected === null && !assistantOpen && (cart.state.announcement.text || cart.storageIssue) && <div className="cart-toast"><CartFeedback />{cart.storageIssue && <p role="alert">No se pudo guardar el carrito en este navegador; se conserva solo en esta pestaña.</p>}</div>}
+    </div>
 
     <Dialog open={selected !== null} onOpenChange={open => { if (!open) setSelected(null); }}><DialogContent className="product-dialog" onCloseAutoFocus={event => { event.preventDefault(); trigger.current?.focus(); }}>{selected && <ProductDetail id={selected} categoryName={selectedCategory?.name} />}</DialogContent></Dialog>
     <Suspense fallback={null}><GastronomicAssistant open={assistantOpen} onOpenChange={setAssistantOpen} onView={id=>{setAssistantOpen(false);setSelected(id);}}/></Suspense>
     <CartDrawer open={cartOpen} onOpenChange={setCartOpen} trigger={cartTrigger} />
     <MyOrders open={ordersOpen} onOpenChange={setOrdersOpen} trigger={ordersTrigger}/>
-    {!cartOpen && selected === null && !assistantOpen && (cart.state.announcement.text || cart.storageIssue) && <div className="cart-toast"><CartFeedback />{cart.storageIssue && <p role="alert">No se pudo guardar el carrito en este navegador; se conserva solo en esta pestaña.</p>}</div>}
   </RatingsProvider>;
 }
 

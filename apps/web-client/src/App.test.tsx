@@ -140,7 +140,7 @@ describe('Carta digital', () => {
     expect(await screen.findByRole('dialog')).toHaveTextContent('Tu pedido empieza aquí');
     await user.keyboard('{Escape}');
     await user.click(screen.getByRole('button', { name: 'Asistente Saborfusión' }));
-    expect(await screen.findByRole('dialog')).toHaveTextContent('Cuéntame qué se te antoja');
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Pregunta por la carta, tu presupuesto o cómo hacer un pedido.');
     expect(fetchMock.mock.calls.every(([, init]) => !init?.method || init.method === 'GET')).toBe(true);
   });
   it('rechaza respuestas incompatibles de la API en vez de mostrarlas como platos', async () => {
