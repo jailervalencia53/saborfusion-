@@ -94,11 +94,19 @@ describe('Menu HTTP + PostgreSQL real', () => {
     const recipePath = '/admin/recipes/' + product.id;
     try {
       assert.equal(created.body.quantity, null);
+      assert.equal(created.body.lowStockThreshold, null);
       await request(server).post('/admin/ingredients').set('Authorization', auth).send({ ...input, name: input.name.toUpperCase() }).expect(409);
       await request(server).patch(ingredientPath).set('Authorization', auth).send({ ...input, quantity: '-1', version: 0 }).expect(400);
-      const counted = await request(server).patch(ingredientPath).set('Authorization', auth).send({ ...input, quantity: '2.375', version: 0 }).expect(200);
+      await request(server).patch(ingredientPath).set('Authorization', auth).send({ ...input, lowStockThreshold: '-1', version: 0 }).expect(400);
+      const counted = await request(server).patch(ingredientPath).set('Authorization', auth).send({ ...input, quantity: '2.375', lowStockThreshold: '0.75', version: 0 }).expect(200);
       assert.equal(counted.body.quantity, '2.375');
+      assert.equal(counted.body.lowStockThreshold, '0.75');
       await request(server).patch(ingredientPath).set('Authorization', auth).send({ ...input, quantity: '1', version: 0 }).expect(409);
+      const adjusted = await request(server).patch(ingredientPath).set('Authorization', auth).send({ ...input, quantity: '2', version: 1 }).expect(200);
+      assert.equal(adjusted.body.lowStockThreshold, '0.75');
+      const reset = await request(server).patch(ingredientPath).set('Authorization', auth).send({ ...input, quantity: '2', lowStockThreshold: null, version: 2 }).expect(200);
+      assert.equal(reset.body.lowStockThreshold, null);
+      assert.equal(reset.body.quantity, '2');
       await request(server).patch(recipePath).set('Authorization', auth).send({ ingredientIds: [randomUUID()], version: 0 }).expect(400);
       await request(server).patch(recipePath).set('Authorization', auth).send({ ingredientIds: [ingredientId], version: 0 }).expect(200);
       const current = await request(server).get('/admin/recipes').set('Authorization', auth).expect(200);

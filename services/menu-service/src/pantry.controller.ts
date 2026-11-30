@@ -1,14 +1,17 @@
 import { Body, Controller, Get, Header, Param, ParseUUIDPipe, Patch, Post, UseGuards } from '@nestjs/common';
-import { ArrayMaxSize, ArrayUnique, IsArray, IsEnum, IsInt, IsUUID, Matches, MaxLength, Min, ValidateIf } from 'class-validator';
+import { ArrayMaxSize, ArrayUnique, IsArray, IsEnum, IsInt, IsOptional, IsUUID, Matches, MaxLength, Min, ValidateIf } from 'class-validator';
 import { AdminGuard } from './admin.guard';
 import { IngredientUnit } from './generated/prisma/client';
 import { PantryService } from './pantry.service';
+
+const decimal = /^(?:0|[1-9]\d{0,8})(?:\.\d{1,3})?$/;
 
 class IngredientDto {
   @Matches(/\S/u) @MaxLength(100) name!: string;
   @IsEnum(IngredientUnit) unit!: IngredientUnit;
   @ValidateIf((_, value: unknown) => value !== null)
-  @Matches(/^(?:0|[1-9]\d{0,8})(?:\.\d{1,3})?$/) quantity!: string | null;
+  @Matches(decimal) quantity!: string | null;
+  @IsOptional() @Matches(decimal) lowStockThreshold?: string | null;
 }
 
 class IngredientUpdateDto extends IngredientDto {

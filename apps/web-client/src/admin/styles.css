@@ -57,6 +57,25 @@
 .admin-pantry-list li + li { border-top: 1px solid #d4b67b25; }
 .admin-pantry-list li > span { color: #d4c5b4; font-size: .8125rem; font-variant-numeric: tabular-nums; }
 .admin-pantry-list li > span.is-empty { color: #efb289; font-weight: 600; }
+.admin-pantry-actions { display: flex; align-items: center; justify-content: flex-end; gap: .5rem; }
+.admin-pantry-warning {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  padding: .22rem .45rem;
+  border: 1px solid #e4b77265;
+  border-radius: 999px;
+  color: #f1ca88;
+  background: #e4b77218;
+  font-size: .6875rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.admin-pantry-warning[data-empty=true] {
+  border-color: #ee9f8665;
+  color: #ffb8a4;
+  background: #ee9f8618;
+}
 .admin-recipe-list li { grid-template-columns: minmax(0, 1fr) auto; }
 .admin-recipe-list small { display: block; color: #c4b7a7; margin-top: 3px; }
 .admin-recipe-ingredients {
@@ -74,5 +93,7 @@
 .admin-recipe-ingredients .admin-check span { flex: 1; overflow-wrap: anywhere; }
 @media (max-width: 480px) {
   .admin-pantry-list li { padding: .6rem; gap: .45rem; }
+  .admin-pantry-list:not(.admin-recipe-list) li { grid-template-columns: minmax(0, 1fr) minmax(65px, 21%) auto; }
+  .admin-pantry-actions { gap: .35rem; }
   .admin-pantry-list .admin-subtle { padding-inline: .65rem; }
 }

@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { IngredientUnit, Prisma } from './generated/prisma/client';
 import { PrismaService } from './prisma.service';
 
-interface IngredientInput { name: string; unit: IngredientUnit; quantity: string | null }
+interface IngredientInput { name: string; unit: IngredientUnit; quantity: string | null; lowStockThreshold?: string | null }
 
 @Injectable()
 export class PantryService {
@@ -13,7 +13,10 @@ export class PantryService {
   }
 
   async save(input: IngredientInput, edit?: { id: string; version: number }) {
-    const data = { name: input.name.trim(), unit: input.unit, quantity: input.quantity };
+    const data = {
+      name: input.name.trim(), unit: input.unit, quantity: input.quantity,
+      ...(input.lowStockThreshold !== undefined ? { lowStockThreshold: input.lowStockThreshold } : {}),
+    };
     try {
       if (!edit) return await this.db.ingredient.create({ data });
       return await this.db.ingredient.update({

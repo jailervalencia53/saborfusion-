@@ -1,12 +1,14 @@
 import { useState, type FormEvent } from 'react';
-import { Plus } from 'lucide-react';
+import { Plus, TriangleAlert } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { adminRequest, AdminError } from './api';
 import { useAdminData } from './resource';
 
 const units = { KG: 'kg', L: 'L', UNIT: 'unid.' } as const;
+const defaultMinimum = { KG: '1', L: '1', UNIT: '5' } as const;
+const decimal = /^(?:0|[1-9]\d{0,8})(?:\.\d{1,3})?$/;
 type Unit = keyof typeof units;
-interface Ingredient { id: string; name: string; unit: Unit; quantity: string | null; version: number }
+interface Ingredient { id: string; name: string; unit: Unit; quantity: string | null; lowStockThreshold?: string | null; version: number }
 interface Recipe { productId: string; name: string; ingredientIds: string[]; version: number }
 interface Access { csrf: string; onUnauthorized: () => void }
 
@@ -54,11 +56,21 @@ export default function AdminPantry({ csrf, onUnauthorized }: Access) {
     {notice && <p className="admin-message" role="status">{notice}</p>}
     {loading && !ingredients.data && <p role="status">Cargando insumos…</p>}
     {tab === 'ingredients' ? <ul className="admin-pantry-list">
-      {ingredientRows.map(item => <li key={item.id}>
-        <strong>{item.name}</strong>
-        <span className={item.quantity !== null && Number(item.quantity) === 0 ? 'is-empty' : undefined}>{balance(item)}</span>
-        <button className="admin-subtle" aria-label={'Editar insumo ' + item.name} onClick={() => { setNotice(''); setIngredient(item); }}>Editar</button>
-      </li>)}
+      {ingredientRows.map(item => {
+        const quantity = item.quantity === null ? null : Number(item.quantity);
+        const empty = quantity === 0;
+        const low = quantity !== null && quantity <= Number(item.lowStockThreshold ?? defaultMinimum[item.unit]);
+        return <li key={item.id}>
+          <strong>{item.name}</strong>
+          <span className={empty ? 'is-empty' : undefined}>{balance(item)}</span>
+          <div className="admin-pantry-actions">
+            {low && <span className="admin-pantry-warning" data-empty={empty}>
+              <TriangleAlert size={13} aria-hidden="true"/>{empty ? 'Agotado' : 'Stock bajo'}
+            </span>}
+            <button className="admin-subtle" aria-label={'Editar insumo ' + item.name} onClick={() => { setNotice(''); setIngredient(item); }}>Editar</button>
+          </div>
+        </li>;
+      })}
     </ul> : <ul className="admin-pantry-list admin-recipe-list">
       {recipeRows.map(item => <li key={item.productId}>
         <div><strong>{item.name}</strong><small>{item.ingredientIds.map(id => byId.get(id)?.name).filter(Boolean).sort((a, b) => a!.localeCompare(b!, 'es')).join(', ') || 'Sin ingredientes asignados'}</small></div>
@@ -79,20 +91,22 @@ function IngredientEditor({ value, csrf, onUnauthorized, onClose, onSaved }: Edi
   const [name, setName] = useState(value?.name ?? '');
   const [unit, setUnit] = useState<Unit>(value?.unit ?? 'KG');
   const [quantity, setQuantity] = useState(value?.quantity ?? '');
+  const [minimum, setMinimum] = useState(value?.lowStockThreshold ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   async function save(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
     const amount = quantity.trim().replace(',', '.');
-    if (amount && !/^(?:0|[1-9]\d{0,8})(?:\.\d{1,3})?$/.test(amount)) {
-      setError('Ingresa una cantidad igual o mayor que cero, con hasta tres decimales.');
+    const threshold = minimum.trim().replace(',', '.');
+    if ([amount, threshold].some(entry => entry && !decimal.test(entry))) {
+      setError('Usa cantidades iguales o mayores que cero, con hasta tres decimales.');
       return;
     }
     setBusy(true);
     setError('');
     try {
-      const body = { name: name.trim(), unit, quantity: amount || null };
+      const body = { name: name.trim(), unit, quantity: amount || null, lowStockThreshold: threshold || null };
       if (value) await adminRequest('/ingredients/' + value.id, 'PATCH', { ...body, version: value.version }, csrf);
       else await adminRequest('/ingredients', 'POST', body, csrf);
       onSaved();
@@ -112,6 +126,10 @@ function IngredientEditor({ value, csrf, onUnauthorized, onClose, onSaved }: Edi
           <label>Unidad de medida<select value={unit} onChange={event => setUnit(event.target.value as Unit)}><option value="KG">Kilogramos</option><option value="L">Litros</option><option value="UNIT">Unidades</option></select></label>
           <label>Cantidad restante<input inputMode="decimal" value={quantity} onChange={event => setQuantity(event.target.value)}/></label>
         </div>
+        <label>Mínimo para alerta ({units[unit]})
+          <input inputMode="decimal" placeholder={defaultMinimum[unit]} value={minimum} onChange={event => setMinimum(event.target.value)} aria-describedby="pantry-default-minimum"/>
+        </label>
+        <small id="pantry-default-minimum">Si lo dejas vacío, se avisa cuando queden {defaultMinimum[unit]} {units[unit]} o menos.</small>
         {error && <p className="admin-message" role="alert">{error}</p>}
         <div className="admin-form-actions"><button type="button" className="admin-subtle" disabled={busy} onClick={onClose}>Cancelar</button><button className="admin-primary" disabled={busy}>{busy ? 'Guardando…' : 'Guardar insumo'}</button></div>
       </form>

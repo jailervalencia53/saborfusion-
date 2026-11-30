@@ -52,6 +52,7 @@ model Ingredient {
   name      String              @db.VarChar(100)
   unit      IngredientUnit
   quantity  Decimal?            @db.Decimal(12, 3)
+  lowStockThreshold Decimal?     @db.Decimal(12, 3)
   version   Int                 @default(0)
   updatedAt DateTime            @updatedAt @db.Timestamptz(3)
   recipes   ProductIngredient[]
