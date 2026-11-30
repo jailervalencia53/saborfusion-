@@ -1,5 +1,6 @@
 import { useEffect,useRef,useState } from 'react';
 import { io } from 'socket.io-client';
+import { realtimeBaseUrl } from '@/lib/api';
 import { getMyOrders,TrackingError } from './api';
 import { acceptNotice,mergeSnapshot,statusLabels,type TrackedOrder } from './model';
 
@@ -13,7 +14,7 @@ export function useMyOrders(token:string,open:boolean){
     setOrders([]);setScope(token);setError('');setAnnouncement('');setConnection('connecting');
     if(!open||!token){setLoading(false);return;}
     let stopped=false,running=false,dirty=false,hasSnapshot=false,expired=false;let current:TrackedOrder[]=[];let controller:AbortController|undefined;let expiryTimer:number|undefined;
-    const seen=new Set<string>();const socket=io('/customer',{path:'/staff/socket.io',transports:['websocket'],auth:{token},autoConnect:false});
+    const seen=new Set<string>();const socket=io(realtimeBaseUrl + '/customer',{path:'/staff/socket.io',transports:['websocket'],auth:{token},autoConnect:false});
     const expire=()=>{expired=true;window.clearTimeout(expiryTimer);current=[];setOrders([]);setConnection('expired');setError('Tu acceso venció o fue revocado. Solicita ayuda al personal para revisar tus pedidos.');socket.disconnect();};
     const sync=async()=>{
       if(stopped||expired)return;if(running){dirty=true;return;}running=true;

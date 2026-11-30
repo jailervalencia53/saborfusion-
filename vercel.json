@@ -2,7 +2,28 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://gregory-reduced-moon-interstate.trycloudflare.com/api/:path*"
+      "destination": "https://reprint-investigation-rays-completion.trycloudflare.com/api/:path*"
+    },
+    {
+      "source": "/personal",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/admin/:path*",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/mozo",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/cocina",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/caja",
+      "destination": "/index.html"
     }
-  ]
+  ],
+  "buildCommand": "VITE_REALTIME_BASE_URL=https://reprint-investigation-rays-completion.trycloudflare.com npm run build:web"
 }

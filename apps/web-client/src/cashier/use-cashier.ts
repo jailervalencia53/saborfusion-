@@ -1,5 +1,6 @@
 import { useCallback,useEffect,useRef,useState } from 'react';
 import { io } from 'socket.io-client';
+import { realtimeBaseUrl } from '@/lib/api';
 import { billingRequest,BillingError } from '@/billing/api';
 import { validCashSnapshot,type CashSnapshot } from './model';
 export function useCashier(token:string,expire:()=>void,notify:()=>void){
@@ -18,7 +19,7 @@ export function useCashier(token:string,expire:()=>void,notify:()=>void){
   finally{busy.current=false;}
  },[token]);
  useEffect(()=>{
-  mounted.current=true;const socket=io({path:'/cashier/socket.io',transports:['websocket'],auth:{token}});
+  mounted.current=true;const socket=io(realtimeBaseUrl || undefined, {path:'/cashier/socket.io',transports:['websocket'],auth:{token}});
   socket.on('connect',()=>{setConnected(true);void sync();});
   socket.on('cashier.changed',(event:{position?:string|null})=>{if(event.position&&/^\d+$/.test(event.position)){const next=BigInt(event.position);if(next<=position.current)return;position.current=next;}void sync();});
   socket.on('disconnect',(reason:string)=>{setConnected(false);if(reason==='io server disconnect')handlers.current.expire();});

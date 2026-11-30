@@ -17,7 +17,7 @@ export function useKitchen(token:string,onExpired:()=>void,onNew:(count:number)=
  },[token]);
  useEffect(()=>{
   mounted.current=true;
-  const socket=io({path:'/kitchen/socket.io',transports:['websocket'],auth:{token},reconnectionDelay:1000,reconnectionDelayMax:5000});
+  const socket=io(import.meta.env.VITE_REALTIME_BASE_URL || undefined, {path:'/kitchen/socket.io',transports:['websocket'],auth:{token},reconnectionDelay:1000,reconnectionDelayMax:5000});
   socket.on('connect',()=>{if(!mounted.current)return;setConnected(true);void sync();});
   socket.on('kitchen.changed',()=>void sync());
   socket.on('disconnect',(reason:string)=>{if(!mounted.current)return;setConnected(false);if(reason==='io server disconnect')expiredRef.current();});

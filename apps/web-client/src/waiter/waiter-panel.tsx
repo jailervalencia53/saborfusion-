@@ -8,6 +8,7 @@ import { StaffAccount } from '@/accounts/account';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Bell, Check, ChevronRight, CircleAlert, LogOut, RefreshCw, Users, Volume2 } from 'lucide-react';
 import { io } from 'socket.io-client';
+import { realtimeBaseUrl } from '@/lib/api';
 import '@fontsource/dm-sans/latin-400.css';
 import '@fontsource/dm-sans/latin-700.css';
 import '@fontsource/playfair-display/latin-600.css';
@@ -154,7 +155,7 @@ function Dashboard({token, expire, error}: {token: string; expire: () => void; e
   }, [token, revision, expire, signal]);
 
   useEffect(() => {
-    const socket = io({path: '/staff/socket.io', transports: ['websocket'], auth: {token}});
+    const socket = io(realtimeBaseUrl || undefined, {path: '/staff/socket.io', transports: ['websocket'], auth: {token}});
     socket.on('connect', () => {setConnection('live'); refresh();});
     socket.on('disconnect', () => {setConnection('offline'); refresh();});
     socket.on('connect_error', () => setConnection('offline'));

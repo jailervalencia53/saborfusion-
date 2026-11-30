@@ -24,6 +24,7 @@ export interface Page<T> {
 export interface MenuQuery { page: number; q: string; categoryId: string }
 
 export const baseUrl = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '');
+export const realtimeBaseUrl = (import.meta.env.VITE_REALTIME_BASE_URL || '').replace(/\/$/, '');
 export class ApiError extends Error {
   constructor(public readonly status: number, message: string) { super(message); this.name = 'ApiError'; }
 }

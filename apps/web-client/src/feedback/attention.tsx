@@ -1,5 +1,6 @@
 import { useEffect,useRef,useState,type FormEvent } from 'react';
 import { io } from 'socket.io-client';
+import { realtimeBaseUrl } from '@/lib/api';
 import { BellRing } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog,DialogContent,DialogTitle,DialogDescription } from '@/components/ui/dialog';
@@ -13,7 +14,7 @@ export function AttentionButton(){const [open,setOpen]=useState(false);const {cu
 function useAttention(token:string,staff:boolean,onUnauthorized?:()=>void,onNew?:(row:Attention)=>void){
  const onNewRef=useRef(onNew);useEffect(()=>{onNewRef.current=onNew;},[onNew]);
  const [rows,setRows]=useState<Attention[]>([]),[error,setError]=useState(''),[connection,setConnection]=useState('connecting'),[loading,setLoading]=useState(true),[announcement,setAnnouncement]=useState('');const refresh=useRef<()=>Promise<void>>(async()=>{});
- useEffect(()=>{let stopped=false,running=false,dirty=false,expired=false;let current:Attention[]=[];let initialized=false;const seen=new Set<string>();const socket=io(staff?'/':'/customer',{path:'/staff/socket.io',transports:['websocket'],auth:{token},autoConnect:false});setRows([]);setError('');setLoading(true);setConnection('connecting');
+ useEffect(()=>{let stopped=false,running=false,dirty=false,expired=false;let current:Attention[]=[];let initialized=false;const seen=new Set<string>();const socket=io(realtimeBaseUrl + (staff ? '/' : '/customer'),{path:'/staff/socket.io',transports:['websocket'],auth:{token},autoConnect:false});setRows([]);setError('');setLoading(true);setConnection('connecting');
   function deny(){expired=true;setRows([]);setConnection('expired');setError('Tu acceso venció o fue revocado.');onUnauthorized?.();socket.disconnect();}
   async function sync(){if(stopped||expired)return;if(running){dirty=true;return;}running=true;do{dirty=false;try{let next:string|null=null,incoming:Attention[]=[];do{const page:{data:Attention[];next?:string|null}=await billingRequest<{data:Attention[];next?:string|null}>(staff?'/api/staff/attention':'/api/attention'+(next?'?before='+next:''),{token});if(!Array.isArray(page.data))throw Error('Respuesta de atención incompleta.');incoming.push(...page.data);next=staff?null:page.next??null;}while(next&&!stopped);if(stopped)return;
    const merged=incoming.map(row=>{const old=current.find(p=>p.id===row.id);return old&&old.version>row.version?old:row;});const changed=merged.find(row=>{const old=current.find(p=>p.id===row.id);return old&&row.version>old.version||staff&&!old&&current.length>0;});if(changed)setAnnouncement(`Mesa ${String(changed.tableNumber).padStart(2,'0')}: ${attentionStates[changed.status]}.`);if(staff&&initialized)for(const row of merged)if(row.status==='PENDING'&&!current.some(old=>old.id===row.id))onNewRef.current?.(row);initialized=true;current=merged;setRows(merged);setError('');
