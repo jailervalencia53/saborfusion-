@@ -121,8 +121,33 @@
 .menu-theme .site-footer .footer-brand {text-decoration:none}
 .menu-theme .site-footer p,.menu-theme .site-footer>a:last-child {color:#c0af9a;font-size:.7rem}
 .menu-theme .floating-actions .button {min-height:50px;padding:.65rem 1rem;box-shadow:0 10px 35px #0006}
-.menu-theme .assistant-trigger {background:#241c15;color:#ecdbc2;border:1px solid #d4b67b66}
-.menu-theme .assistant-trigger:hover {background:#35291c;box-shadow:0 10px 35px #0008}
+.menu-theme .floating-actions .assistant-trigger {
+  position: relative;
+  min-height: 56px;
+  padding: .7rem 1.05rem .7rem 4.85rem;
+  overflow: visible;
+  background: #4a2c1d;
+  color: #efe2cf;
+  border: 1px solid #d4b67b88;
+}
+.menu-theme .floating-actions .assistant-trigger:hover { background: #593725; box-shadow: 0 10px 35px #0008; }
+.assistant-trigger .assistant-character {
+  position: absolute;
+  left: .3rem;
+  bottom: .2rem;
+  width: 4.3rem;
+  height: auto;
+  max-width: none;
+  user-select: none;
+  filter: drop-shadow(0 2px 3px #0007);
+  mask-image: linear-gradient(#000 83%, transparent);
+}
+.assistant-trigger small { color: #efe2cfcc; font-size: .65rem; }
+@media (max-width: 600px) {
+  .menu-theme .floating-actions .assistant-trigger { min-height: 50px; padding: .6rem .85rem .6rem 3.9rem; }
+  .assistant-trigger .assistant-character { left: .25rem; width: 3.45rem; }
+  .assistant-trigger .assistant-brand-name, .assistant-trigger small { display: none; }
+}
 .menu-theme .table-banner {background:#211a14;border-color:#d4b67b40;color:var(--menu-text)}
 .menu-theme .dialog-overlay {background:#0b0806c9;backdrop-filter:blur(6px)}
 .menu-theme .product-dialog {background:var(--menu-surface);border-color:#d4b67b55;border-radius:24px;color:var(--menu-text)}

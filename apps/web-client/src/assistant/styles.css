@@ -1,5 +1,3 @@
-.menu-theme .assistant-trigger.assistant-live{background:#4A2C1D;color:#EFE2CF;border-color:#E0A52688}
-.assistant-trigger.assistant-live small{font-size:.58rem;color:#EFE2CFcc}
 .menu-theme .assistant-dialog{--coffee-brown:#4A2C1D;--latte-cream:#EFE2CF;--mustard:#E0A526;--foreground:#4A2C1D;--background:#EFE2CF;--card:#fffaf2;--border:#4A2C1D33;--muted-foreground:#705942;--secondary:#e7d7bf;display:flex;flex-direction:column;width:min(520px,calc(100vw - 24px));height:min(790px,calc(100dvh - 30px));max-height:calc(100dvh - 30px);padding:0;background:#EFE2CF;color:#4A2C1D;border:1px solid #E0A52655;border-radius:25px;overflow:hidden;color-scheme:light;box-shadow:0 24px 90px #0006}
 .assistant-heading{display:flex;gap:.8rem;align-items:center;padding:1.5rem 3.2rem 1.3rem 1.3rem;background:#4A2C1D;color:#EFE2CF;flex-shrink:0}
 .assistant-mark{display:grid;place-items:center;flex-shrink:0;width:43px;height:43px;border:1px solid #E0A52688;border-radius:50%;color:#E0A526}

@@ -76,7 +76,7 @@ h1, h2, h3 { font-family: var(--font-heading); font-weight: 500; text-wrap: bala
 .header-inner nav { display: flex; align-items: center; gap: 2.2rem; }
 .nav-link { font-size: .875rem; padding-block: .5rem; }
 .nav-link:hover { text-decoration: underline; text-underline-offset: 6px; }
-.cart-trigger { gap: .65rem; }
+.cart-trigger { position: relative; gap: .65rem; }
 
 .hero { padding-top: clamp(2.3rem, 5.1vw, 4.75rem); background: linear-gradient(to bottom, var(--latte-cream) 76%, var(--coffee-brown) 76%); }
 .hero-copy { text-align: center; }
@@ -178,7 +178,6 @@ h1, h2, h3 { font-family: var(--font-heading); font-weight: 500; text-wrap: bala
 .floating-actions .button { border-radius: 5rem; min-height: 56px; padding: .7rem 1.25rem; }
 .assistant-trigger { background: var(--coffee-brown); color: var(--latte-cream); box-shadow: 0 5px 24px color-mix(in srgb, var(--coffee-brown) 20%, transparent); border: 1px solid var(--border); }
 .assistant-trigger:hover { background: var(--coffee-brown); box-shadow: 0 5px 24px color-mix(in srgb, var(--coffee-brown) 35%, transparent); }
-.assistant-trigger > svg { color: var(--mustard); }
 .assistant-trigger > span { text-align: left; line-height: 1.25; font-size: .8125rem; }
 .assistant-trigger small { display: block; font-size: .75rem; font-weight: 400; letter-spacing: .03em; margin-top: .1rem; }
 
@@ -252,8 +251,6 @@ h1, h2, h3 { font-family: var(--font-heading); font-weight: 500; text-wrap: bala
   .site-footer { gap: 1.3rem; align-items: flex-start; }
   .footer-brand > span { display: block; margin: .4rem 0 0; font-size: .55rem; }
   .floating-actions { right: max(1rem, env(safe-area-inset-right)); bottom: max(1rem, env(safe-area-inset-bottom)); }
-  .floating-actions .assistant-trigger { width: 52px; padding: .7rem; }
-  .assistant-trigger > span { display: none; }
   .detail-layout { display: flex; flex-direction: column; }
   .product-image-large { min-height: 200px; height: 220px; border-right: none; border-bottom: 1px solid var(--border); }
   .product-image-large > img { min-height: 0; }

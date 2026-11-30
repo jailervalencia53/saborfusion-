@@ -143,7 +143,10 @@ function MenuApp() {
     <footer className="site-footer container"><a href="#inicio" className="brand footer-brand" aria-label="Saborfusión Restaurant"><RestaurantBrand/></a><p>El Perú se disfruta a la mesa.</p><a href="#carta">Volver a la carta ↑</a></footer>
     <div className="floating-actions">
       <Button className="cart-trigger" onClick={event => { cartTrigger.current = event.currentTarget; setCartOpen(true); }} aria-label={`Abrir carrito, ${cart.count} ${cart.count === 1 ? 'producto' : 'productos'}`}><ShoppingBag size={18} aria-hidden="true" /><span>Mi pedido</span><b className="cart-badge" aria-hidden="true">{cart.count}</b></Button>
-      <Button className="assistant-trigger assistant-live" onClick={event=>{trigger.current=event.currentTarget;setAssistantOpen(true);}} aria-label="Asistente Saborfusión"><Sparkles size={19} aria-hidden="true"/><span>Asistente Saborfusión<small>Te ayudamos a elegir</small></span></Button>
+      <Button className="assistant-trigger" onClick={event => { trigger.current = event.currentTarget; setAssistantOpen(true); }} aria-label="Asistente Saborfusión">
+        <img className="assistant-character" src="/images/asistente-boton.webp" alt="" width="280" height="358" draggable={false}/>
+        <span>Asistente<span className="assistant-brand-name"> Saborfusión</span><small>Te ayudamos a elegir</small></span>
+      </Button>
       {!cartOpen && selected === null && !assistantOpen && (cart.state.announcement.text || cart.storageIssue) && <div className="cart-toast"><CartFeedback />{cart.storageIssue && <p role="alert">No se pudo guardar el carrito en este navegador; se conserva solo en esta pestaña.</p>}</div>}
     </div>
 
