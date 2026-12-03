@@ -1,0 +1,131 @@
+# Use ONLY with: docker compose --env-file .env.azure -f compose.yaml -f compose.azure.yaml ...
+# Separate project and volumes. The development Compose remains unchanged.
+name: saborfusion-azure
+
+x-azure-backend: &azure-backend
+  image: saborfusion-server:azure
+  build:
+    context: .
+    dockerfile: infrastructure/azure/Dockerfile
+    target: backend
+
+services:
+  personal-db-init:
+    <<: *azure-backend
+
+  menu-db-init:
+    <<: *azure-backend
+
+  table-db-init:
+    <<: *azure-backend
+
+  order-db-init:
+    <<: *azure-backend
+
+  kitchen-db-init:
+    <<: *azure-backend
+
+  notification-db-init:
+    <<: *azure-backend
+
+  cashier-db-init:
+    <<: *azure-backend
+
+  api-gateway:
+    <<: *azure-backend
+    ports: !reset []
+    command: ["node", "apps/api-gateway/dist/main.js"]
+    volumes: !override
+      - admin_uploads:/workspace/data/menu-images
+
+  menu-service:
+    <<: *azure-backend
+    ports: !reset []
+    command: ["sh", "-c", "npm run db:migrate --workspace @saborfusion/menu-service && node services/menu-service/dist/main.js"]
+
+  table-service:
+    <<: *azure-backend
+    ports: !reset []
+    command: ["sh", "-c", "npm run db:migrate --workspace @saborfusion/table-service && node services/table-service/dist/main.js"]
+
+  order-service:
+    <<: *azure-backend
+    ports: !reset []
+    command: ["sh", "-c", "npm run db:migrate --workspace @saborfusion/order-service && node services/order-service/dist/main.js"]
+
+  kitchen-service:
+    <<: *azure-backend
+    ports: !reset []
+    command: ["sh", "-c", "npm run db:migrate --workspace @saborfusion/kitchen-service && node services/kitchen-service/dist/main.js"]
+
+  notification-service:
+    <<: *azure-backend
+    ports: !reset []
+    command: ["node", "services/notification-service/dist/main.js"]
+
+  cashier-service:
+    <<: *azure-backend
+    ports: !reset []
+    command: ["sh", "-c", "npm run db:migrate --workspace @saborfusion/cashier-service && node services/cashier-service/dist/main.js"]
+
+  postgres:
+    ports: !reset []
+
+  redis:
+    ports: !reset []
+
+  rabbitmq:
+    ports: !reset []
+
+  ollama:
+    image: ollama/ollama:0.13.0
+    restart: unless-stopped
+    environment:
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_MAX_LOADED_MODELS: "1"
+      OLLAMA_KEEP_ALIVE: 5m
+    volumes:
+      - ollama_data:/root/.ollama
+    mem_limit: 6g
+    cpus: 2.0
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+  web:
+    image: saborfusion-web:azure
+    build:
+      context: .
+      dockerfile: infrastructure/azure/Dockerfile
+      target: web
+    restart: unless-stopped
+    environment:
+      PUBLIC_HOST: ${PUBLIC_HOST:?Define PUBLIC_HOST en .env.azure}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api-gateway: {condition: service_healthy}
+      menu-service: {condition: service_healthy}
+      table-service: {condition: service_healthy}
+      order-service: {condition: service_healthy}
+      kitchen-service: {condition: service_healthy}
+      notification-service: {condition: service_healthy}
+      cashier-service: {condition: service_healthy}
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+
+volumes:
+  ollama_data:
+  caddy_data:
+  caddy_config:

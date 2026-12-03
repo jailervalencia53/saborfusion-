@@ -1,0 +1,29 @@
+{$PUBLIC_HOST} {
+    encode zstd gzip
+    request_body {
+        max_size 6MB
+    }
+    header {
+        X-Content-Type-Options nosniff
+        Referrer-Policy strict-origin-when-cross-origin
+        -Server
+    }
+    # Preserve paths, headers, cookies and WebSocket upgrades.
+    handle /api/* {
+        reverse_proxy api-gateway:3000
+    }
+    handle /staff/socket.io/* {
+        reverse_proxy notification-service:3005
+    }
+    handle /kitchen/socket.io/* {
+        reverse_proxy kitchen-service:3004
+    }
+    handle /cashier/socket.io/* {
+        reverse_proxy cashier-service:3006
+    }
+    handle {
+        root * /srv
+        try_files {path} /index.html
+        file_server
+    }
+}

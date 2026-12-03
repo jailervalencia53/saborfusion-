@@ -1,7 +1,14 @@
 ## Enlaces del proyecto
 
-- [Abrir la carta de Saborfusión](https://saborfusion-cyan.vercel.app/)
-- [Abrir el panel de Administración](https://saborfusion-cyan.vercel.app/admin)
+- [Abrir la carta de Saborfusión](https://saborfusion-jaile.chilecentral.cloudapp.azure.com/)
+- [Abrir Saborfusión Personal](https://saborfusion-jaile.chilecentral.cloudapp.azure.com/personal)
+- [Abrir el panel de Administración](https://saborfusion-jaile.chilecentral.cloudapp.azure.com/admin)
+
+La demostración actual está alojada en Azure con HTTPS y funciona con la PC
+apagada. Los enlaces de Vercel y las direcciones LAN que aparecen en instrucciones
+históricas corresponden a la configuración anterior o al desarrollo local.
+Consulta [despliegue en Azure](docs/despliegue-azure.md) y
+[los insumos de demostración](docs/insumos-demostracion.md).
 
 # Saborfusión Restaurant
 
@@ -543,3 +550,11 @@ Accede por `/personal` y elige Administrador. Nuevo fondo `fondo3`, navegación 
 La carta incluye **Asistente Saborfusión**, conectado a Ollama `qwen3:4b` mediante el Gateway. Consulta productos reales y vuelve a verificar precios y disponibilidad; el carrito solo cambia cuando el cliente pulsa Agregar. Si el modelo tarda demasiado, se muestran sugerencias del catálogo identificadas como modo básico.
 
 Consulta [configuración y pruebas del asistente](docs/asistente-gastronomico.md) para iniciar Ollama y conectar Docker Desktop con Windows.
+
+## Despliegue de demostración en Azure
+
+La preparación del servidor y el traslado de los datos se documentan en
+[docs/despliegue-azure.md](docs/despliegue-azure.md). El entorno local continúa
+usando `compose.yaml`; la superposición `compose.azure.yaml` se utiliza únicamente
+con `.env.azure` y un proyecto/volúmenes separados. No subir respaldos ni archivos
+de entorno a GitHub.
